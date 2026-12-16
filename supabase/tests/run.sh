@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+DIR="$(cd "$(dirname "$0")" && pwd)"
+"$DIR/reset.sh"
+su postgres -c "psql -X -q aj_test -f $DIR/10_security_tests.sql" 2>&1

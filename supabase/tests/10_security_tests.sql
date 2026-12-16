@@ -1,0 +1,267 @@
+-- Database security & behaviour tests. Run via tests/run.sh (needs tests/reset.sh first).
+\set ON_ERROR_STOP off
+\o /dev/null
+create schema t;
+create table t.results (name text, ok boolean, detail text);
+grant usage on schema t to public;
+grant all on t.results to public;
+
+create function t.check(p_name text, p_ok boolean, p_detail text default null) returns void
+language sql security definer as $$ insert into t.results values (p_name, coalesce(p_ok, false), p_detail) $$;
+grant execute on function t.check(text, boolean, text) to public;
+
+-- Runs SQL in the current role and expects it to FAIL.
+create function t.throws(p_name text, p_sql text) returns void language plpgsql as $$
+declare v_err text;
+begin
+  begin execute p_sql; v_err := null;
+  exception when others then v_err := sqlerrm; end;
+  perform t.check(p_name, v_err is not null, coalesce(v_err, 'statement unexpectedly succeeded'));
+end $$;
+grant execute on function t.throws(text, text) to public;
+
+-- Statement must either error out or change zero rows (RLS filters silently).
+create function t.denied(p_name text, p_sql text) returns void language plpgsql as $$
+declare v_err text; v_rows bigint := 0;
+begin
+  begin execute p_sql; get diagnostics v_rows = row_count; v_err := null;
+  exception when others then v_err := sqlerrm; end;
+  perform t.check(p_name, v_err is not null or v_rows = 0, coalesce(v_err, v_rows || ' rows changed'));
+end $$;
+grant execute on function t.denied(text, text) to public;
+
+-- Runs SQL in the current role and expects it to affect/return zero rows (RLS silently filters).
+create function t.count_of(p_sql text) returns bigint language plpgsql as $$
+declare n bigint; begin execute 'select count(*) from (' || p_sql || ') q' into n; return n; end $$;
+grant execute on function t.count_of(text) to public;
+
+create function t.as_anon() returns void language plpgsql as $$
+begin perform set_config('request.jwt.claim.sub', '', false); execute 'reset role'; execute 'set role anon'; end $$;
+create function t.as_user(p_id uuid) returns void language plpgsql as $$
+begin execute 'reset role'; perform set_config('request.jwt.claim.sub', p_id::text, false); execute 'set role authenticated'; end $$;
+create function t.as_super() returns void language plpgsql as $$
+begin execute 'reset role'; perform set_config('request.jwt.claim.sub', '', false); end $$;
+
+-- ================= fixtures (as superuser) =================
+insert into auth.users (id, email, raw_user_meta_data) values
+ ('aaaaaaaa-0000-0000-0000-000000000001', 'a@example.test', '{"username":"reader_a","display_name":"قارئ أ"}'),
+ ('bbbbbbbb-0000-0000-0000-000000000002', 'b@example.test', '{"username":"reader_b","display_name":"قارئ ب"}'),
+ ('cccccccc-0000-0000-0000-000000000003', 'admin@example.test', '{"username":"owner","display_name":"الكاتب"}'),
+ ('dddddddd-0000-0000-0000-000000000004', 'dup@example.test', '{"username":"READER_A","display_name":"مكرر"}');
+insert into public.admin_users (user_id) values ('cccccccc-0000-0000-0000-000000000003');
+
+insert into public.works (id, slug, kind, title, status, is_serialized) values
+ ('10000000-0000-0000-0000-000000000001', 'test-novel', 'novel', 'رواية اختبار', 'published', true),
+ ('10000000-0000-0000-0000-000000000002', 'secret-draft', 'novel', 'مسودة', 'draft', true);
+insert into public.chapters (id, work_id, number, slug, title, body, teaser, status, scheduled_at) values
+ ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 1, 'one', 'الفصل الأول', 'نص الفصل الأول', null, 'published', null),
+ ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 2, 'two', 'الفصل الثاني', 'نص مستحق', null, 'scheduled', now() - interval '1 minute'),
+ ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 3, 'three', 'الفصل الثالث', 'نص مخفي', 'تلميح عام', 'scheduled', now() + interval '1 day'),
+ ('20000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001', 4, 'four', 'الفصل الرابع', 'مسودة', null, 'draft', null),
+ ('20000000-0000-0000-0000-000000000009', '10000000-0000-0000-0000-000000000002', 1, 'one', 'فصل مسودة', 'x', null, 'published', null);
+insert into public.lore_entries (work_id, kind, title, reveal_after_chapter, status) values
+ ('10000000-0000-0000-0000-000000000001', 'character', 'شخصية عامة', 0, 'published'),
+ ('10000000-0000-0000-0000-000000000001', 'character', 'شخصية الفصل الرابع', 4, 'published');
+insert into public.quotes (text, show_on) values ('اقتباس اليوم للاختبار', current_date);
+insert into public.polls (id, work_id, question, is_active) values
+ ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'من القاتل؟', true),
+ ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'استطلاع مغلق', false);
+insert into public.poll_options (id, poll_id, label, position) values
+ ('31000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'أ', 1),
+ ('31000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 'ب', 2),
+ ('31000000-0000-0000-0000-000000000003', '30000000-0000-0000-0000-000000000002', 'ج', 1);
+
+select t.check('profile auto-created for each account', (select count(*) from public.profiles) = 4);
+select t.check('profile_private auto-created', (select count(*) from public.profile_private) = 4);
+select t.check('duplicate username (case-insensitive) gets a generated one',
+  (select username from public.profiles where id = 'dddddddd-0000-0000-0000-000000000004') like 'reader\_%' escape '\'
+  and (select username from public.profiles where id = 'dddddddd-0000-0000-0000-000000000004') <> 'READER_A');
+select t.check('reading minutes computed', (select reading_minutes from public.chapters where number = 1 and work_id = '10000000-0000-0000-0000-000000000001') >= 1);
+
+-- ================= anonymous visitor =================
+select t.as_anon();
+select t.check('anon sees published work only', t.count_of('select 1 from public.works') = 1);
+select t.check('anon reads published chapter', t.count_of($$select 1 from public.chapters where number = 1 and work_id = '10000000-0000-0000-0000-000000000001'$$) = 1);
+select t.check('anon reads due-scheduled chapter before cron runs', t.count_of($$select 1 from public.chapters where number = 2 and work_id = '10000000-0000-0000-0000-000000000001'$$) = 1);
+select t.check('anon cannot read future-scheduled chapter', t.count_of($$select 1 from public.chapters where number = 3 and work_id = '10000000-0000-0000-0000-000000000001'$$) = 0);
+select t.check('anon cannot read draft chapter', t.count_of($$select 1 from public.chapters where number = 4$$) = 0);
+select t.check('anon cannot read chapters of a draft work', t.count_of($$select 1 from public.chapters where work_id = '10000000-0000-0000-0000-000000000002'$$) = 0);
+select t.check('upcoming view exposes teaser for future chapter', t.count_of($$select 1 from public.upcoming_chapters where number = 3 and teaser = 'تلميح عام'$$) = 1);
+select t.check('upcoming view never exposes chapter body', t.count_of($$select 1 from information_schema.columns where table_name = 'upcoming_chapters' and column_name = 'body'$$) = 0);
+select t.check('anon sees general lore only', t.count_of('select 1 from public.lore_entries') = 1);
+select t.check('quote of the day returns pinned quote', (select text from public.quote_of_day()) = 'اقتباس اليوم للاختبار');
+select t.throws('anon cannot read profile_private', 'select * from public.profile_private');
+select t.throws('anon cannot read admin_users', 'select * from public.admin_users');
+select t.throws('anon cannot read audit_log', 'select * from public.audit_log');
+select t.throws('anon cannot read notifications', 'select * from public.notifications');
+select t.throws('anon cannot write works', $$insert into public.works (slug, kind, title) values ('x1', 'novel', 'x')$$);
+select t.throws('anon cannot comment', $$insert into public.comments (work_id, body) values ('10000000-0000-0000-0000-000000000001', 'hi')$$);
+select t.throws('anon cannot call internal push_notification', $$select public.push_notification('aaaaaaaa-0000-0000-0000-000000000001', 'announcement', 'spam', null, null)$$);
+select t.throws('anon cannot call publish_due_chapters', 'select public.publish_due_chapters()');
+select public.record_chapter_view('20000000-0000-0000-0000-000000000001');
+select public.record_chapter_view('20000000-0000-0000-0000-000000000004');
+select t.as_super();
+select t.check('view recorded for visible chapter only',
+  (select views from public.chapter_stats where chapter_id = '20000000-0000-0000-0000-000000000001') = 1
+  and coalesce((select views from public.chapter_stats where chapter_id = '20000000-0000-0000-0000-000000000004'), 0) = 0);
+
+-- ================= reader A =================
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.check('reader is not admin', public.is_admin() = false);
+select t.throws('reader cannot self-promote to admin', $$insert into public.admin_users (user_id) values ('aaaaaaaa-0000-0000-0000-000000000001')$$);
+select t.denied('reader cannot edit chapters', $$update public.chapters set title = 'hacked'$$);
+select t.throws('reader cannot create works', $$insert into public.works (slug, kind, title) values ('x2', 'novel', 'x')$$);
+select t.throws('reader cannot change ban flag', $$update public.profile_private set is_banned = true where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'$$);
+select t.check('reader sees own private row only', t.count_of('select 1 from public.profile_private') = 1);
+update public.profile_private set real_name = 'اسم حقيقي' where user_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select t.check('reader can set own real name', (select real_name from public.profile_private) = 'اسم حقيقي');
+update public.profiles set display_name = 'اسم جديد' where id = 'bbbbbbbb-0000-0000-0000-000000000002';
+select t.as_super();
+select t.check('reader cannot edit another profile', (select display_name from public.profiles where id = 'bbbbbbbb-0000-0000-0000-000000000002') = 'قارئ ب');
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.throws('reader cannot change profile id', $$update public.profiles set id = gen_random_uuid() where id = 'aaaaaaaa-0000-0000-0000-000000000001'$$);
+
+-- comments + moderation
+insert into public.comments (id, chapter_id, work_id, user_id, body, status, is_featured, is_author_reply)
+ values ('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
+         'bbbbbbbb-0000-0000-0000-000000000002', 'تعليق أول', 'approved', true, true);
+select t.check('spoofed status/user/featured/author flags are overridden',
+  (select status = 'pending' and user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and not is_featured and not is_author_reply
+     from public.comments where id = '40000000-0000-0000-0000-000000000001'));
+select t.throws('cannot self-approve comment', $$update public.comments set status = 'approved' where id = '40000000-0000-0000-0000-000000000001'$$);
+select t.throws('cannot self-feature comment', $$update public.comments set is_featured = true where id = '40000000-0000-0000-0000-000000000001'$$);
+select t.throws('duplicate comment blocked', $$insert into public.comments (chapter_id, work_id, body) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'تعليق أول')$$);
+select t.throws('cannot comment on hidden (future) chapter', $$insert into public.comments (chapter_id, work_id, body) values ('20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 'تسلل')$$);
+select t.throws('cannot comment on draft work', $$insert into public.comments (work_id, body) values ('10000000-0000-0000-0000-000000000002', 'تسلل')$$);
+select t.check('author sees own pending comment', t.count_of('select 1 from public.comments') = 1);
+
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.check('other reader cannot see pending comment', t.count_of('select 1 from public.comments') = 0);
+select t.check('reader B cannot read A private data', t.count_of($$select 1 from public.profile_private where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'$$) = 0);
+select t.as_anon();
+select t.check('anon cannot see pending comment', t.count_of('select 1 from public.comments') = 0);
+
+-- admin moderation
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+select t.check('admin recognised by database', public.is_admin());
+select t.check('admin sees pending comment', t.count_of('select 1 from public.comments') = 1);
+select t.check('admin sees all chapters incl. draft', t.count_of('select 1 from public.chapters') = 5);
+update public.comments set status = 'approved' where id = '40000000-0000-0000-0000-000000000001';
+select t.check('admin approval is audited', t.count_of($$select 1 from public.audit_log where entity = 'comments' and meta ->> 'status_to' = 'approved'$$) = 1);
+select t.as_anon();
+select t.check('anon sees approved comment', t.count_of('select 1 from public.comments') = 1);
+select t.as_super();
+select t.check('first-voice badge awarded on approval', exists (select 1 from public.user_badges where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and badge_slug = 'first-voice'));
+
+-- replies & notifications
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+insert into public.comments (id, parent_id, body) values ('40000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000001', 'رد من ب');
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+update public.comments set status = 'approved' where id = '40000000-0000-0000-0000-000000000002';
+insert into public.comments (id, parent_id, body) values ('40000000-0000-0000-0000-000000000003', '40000000-0000-0000-0000-000000000002', 'رد الكاتب');
+select t.check('admin reply auto-approved and flagged as author reply',
+  (select status = 'approved' and is_author_reply and parent_id = '40000000-0000-0000-0000-000000000001' from public.comments where id = '40000000-0000-0000-0000-000000000003'));
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.check('A notified of approved reply', t.count_of($$select 1 from public.notifications where kind = 'reply'$$) = 1);
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.check('B notified of author reply', t.count_of($$select 1 from public.notifications where kind = 'author_reply'$$) = 1);
+select t.check('B does not see A notifications', t.count_of($$select 1 from public.notifications where user_id <> 'bbbbbbbb-0000-0000-0000-000000000002'$$) = 0);
+select t.throws('reader cannot forge notifications', $$insert into public.notifications (user_id, kind, title) values ('aaaaaaaa-0000-0000-0000-000000000001', 'announcement', 'spam')$$);
+select t.throws('reader cannot rewrite notification text', $$update public.notifications set title = 'x'$$);
+update public.notifications set read_at = now();
+select t.check('reader can mark notifications read', t.count_of('select 1 from public.notifications where read_at is null') = 0 and t.count_of('select 1 from public.notifications') >= 1);
+
+-- reactions
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+insert into public.comments (id, chapter_id, work_id, body) values ('40000000-0000-0000-0000-000000000009', '20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'معلّق');
+select t.throws('cannot react to a pending comment', $$insert into public.reactions (comment_id, user_id) values ('40000000-0000-0000-0000-000000000009', 'aaaaaaaa-0000-0000-0000-000000000001')$$);
+insert into public.reactions (comment_id, user_id, kind) values ('40000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001', 'love');
+select t.throws('one reaction per comment per reader', $$insert into public.reactions (comment_id, user_id) values ('40000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001')$$);
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.check('reaction identities are private', t.count_of('select 1 from public.reactions') = 0);
+select t.as_anon();
+select t.check('aggregate reaction counts are public', (select total from public.comment_reaction_counts where comment_id = '40000000-0000-0000-0000-000000000002' and kind = 'love') = 1);
+
+-- reports
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+insert into public.reports (comment_id, reason) values ('40000000-0000-0000-0000-000000000002', 'محتوى مسيء');
+select t.check('reader cannot read reports', t.count_of('select 1 from public.reports') = 0);
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+select t.check('admin sees reports', t.count_of('select 1 from public.reports') = 1);
+
+-- banned reader
+update public.profile_private set is_banned = true where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.throws('banned reader cannot comment', $$insert into public.comments (chapter_id, work_id, body) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'بعد الحظر')$$);
+
+-- polls
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+insert into public.poll_votes (poll_id, option_id, user_id) values ('30000000-0000-0000-0000-000000000001', '31000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001');
+select t.throws('cannot vote twice', $$insert into public.poll_votes (poll_id, option_id, user_id) values ('30000000-0000-0000-0000-000000000001', '31000000-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001')$$);
+select t.throws('cannot vote in inactive poll', $$insert into public.poll_votes (poll_id, option_id, user_id) values ('30000000-0000-0000-0000-000000000002', '31000000-0000-0000-0000-000000000003', 'aaaaaaaa-0000-0000-0000-000000000001')$$);
+select t.as_anon();
+select t.check('poll results aggregated publicly', (select votes from public.poll_results('30000000-0000-0000-0000-000000000001') where label = 'أ') = 1);
+select t.throws('anon cannot read individual votes', 'select * from public.poll_votes');
+
+-- reading progress, stats, badges
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.throws('cannot track progress on hidden chapter', $$insert into public.reading_progress (user_id, chapter_id, work_id, progress) values ('aaaaaaaa-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000001', 0.5)$$);
+insert into public.reading_progress (user_id, chapter_id, work_id, progress, completed) values ('aaaaaaaa-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 1, true);
+update public.reading_progress set completed = true where chapter_id = '20000000-0000-0000-0000-000000000001';
+select t.as_super();
+select t.check('completion counted exactly once', (select completions from public.chapter_stats where chapter_id = '20000000-0000-0000-0000-000000000001') = 1);
+select t.check('first-chapter badge awarded', exists (select 1 from public.user_badges where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and badge_slug = 'first-chapter'));
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.check('progress is private', t.count_of('select 1 from public.reading_progress') = 0);
+
+-- ================= scheduled publishing =================
+select t.as_super();
+insert into public.follows (user_id, work_id) values
+ ('aaaaaaaa-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001'),
+ ('bbbbbbbb-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001');
+update public.profile_private set notification_prefs = notification_prefs || '{"new_chapter": false}' where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
+select t.check('publish_due_chapters flips exactly the due chapter', public.publish_due_chapters() = 1);
+select t.check('due chapter is now published with a timestamp', (select status = 'published' and published_at is not null from public.chapters where number = 2 and work_id = '10000000-0000-0000-0000-000000000001'));
+select t.check('future chapter stays scheduled', (select status = 'scheduled' from public.chapters where number = 3 and work_id = '10000000-0000-0000-0000-000000000001'));
+select t.check('second run is a no-op', public.publish_due_chapters() = 0);
+select t.check('follower with notifications on is notified', exists (select 1 from public.notifications where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and kind = 'new_chapter' and link = '/works/test-novel/chapters/2'));
+select t.check('follower who opted out is not notified', not exists (select 1 from public.notifications where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' and kind = 'new_chapter'));
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.throws('reader cannot trigger publishing', 'select public.publish_due_chapters()');
+select t.as_super();
+set role service_role;
+select t.check('service_role can run publisher', public.publish_due_chapters() = 0);
+reset role;
+
+-- lore reveal: chapter 4 is a draft, so its lore stays hidden even for logged-in readers
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.check('lore tied to unpublished chapter stays hidden', t.count_of('select 1 from public.lore_entries') = 1);
+
+-- ================= storage =================
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.throws('reader cannot upload covers', $$insert into storage.objects (bucket_id, name) values ('covers', 'x.png')$$);
+select t.throws('reader cannot upload into another reader''s avatar folder', $$insert into storage.objects (bucket_id, name) values ('avatars', 'bbbbbbbb-0000-0000-0000-000000000002/a.png')$$);
+insert into storage.objects (bucket_id, name) values ('avatars', 'aaaaaaaa-0000-0000-0000-000000000001/a.png');
+select t.check('reader can upload own avatar', t.count_of($$select 1 from storage.objects where bucket_id = 'avatars'$$) = 1);
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+insert into storage.objects (bucket_id, name) values ('covers', 'cover.png');
+select t.check('admin can upload covers', t.count_of($$select 1 from storage.objects where bucket_id = 'covers'$$) = 1);
+select t.as_super();
+select t.check('buckets restrict mime types and size', (select count(*) from storage.buckets where allowed_mime_types is not null and file_size_limit is not null) = 4);
+select t.check('SVG is not an allowed upload type', (select count(*) from storage.buckets where 'image/svg+xml' = any(allowed_mime_types)) = 0);
+
+-- ================= account deletion =================
+select t.as_super();
+delete from auth.users where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select t.check('deleted user profile removed', not exists (select 1 from public.profiles where id = 'aaaaaaaa-0000-0000-0000-000000000001'));
+select t.check('deleted user private data removed', not exists (select 1 from public.profile_private where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'));
+select t.check('thread with replies is anonymised, not left readable',
+  (select body = '[تعليق محذوف]' and user_id is null from public.comments where id = '40000000-0000-0000-0000-000000000001'));
+select t.check('deleted user childless comments removed', not exists (select 1 from public.comments where id = '40000000-0000-0000-0000-000000000009'));
+
+-- ================= report =================
+reset role;
+\o
+\echo
+select case when ok then 'PASS' else 'FAIL' end as result, name, case when ok then '' else detail end as detail from t.results order by ok, name;
+select count(*) filter (where ok) as passed, count(*) filter (where not ok) as failed from t.results;
