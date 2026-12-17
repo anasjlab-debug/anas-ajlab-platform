@@ -250,6 +250,22 @@ select t.as_super();
 select t.check('buckets restrict mime types and size', (select count(*) from storage.buckets where allowed_mime_types is not null and file_size_limit is not null) = 4);
 select t.check('SVG is not an allowed upload type', (select count(*) from storage.buckets where 'image/svg+xml' = any(allowed_mime_types)) = 0);
 
+-- ================= admin-only functions =================
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.throws('reader cannot broadcast announcements', $$select public.admin_broadcast('عنوان', 'نص')$$);
+select t.throws('reader cannot read the dashboard', 'select public.admin_dashboard()');
+select t.throws('reader cannot write audit events', $$select public.admin_log_event('reveal_email', 'profiles', 'x')$$);
+select t.as_anon();
+select t.throws('anon cannot broadcast', $$select public.admin_broadcast('عنوان', 'نص')$$);
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+select t.check('admin broadcast reaches opted-in readers only', public.admin_broadcast('إعلان جديد', 'نص الإعلان', '/library') >= 1);
+select t.throws('broadcast rejects external links', $$select public.admin_broadcast('إعلان', 'x', 'https://evil.test')$$);
+select t.check('dashboard returns figures to admin', (public.admin_dashboard() ->> 'works_published')::int = 1);
+select public.admin_log_event('reveal_email', 'profiles', 'bbbbbbbb');
+select t.check('admin events are written to the audit log', t.count_of($$select 1 from public.audit_log where action = 'reveal_email'$$) = 1);
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.check('announcement lands in reader inbox', t.count_of($$select 1 from public.notifications where kind = 'announcement'$$) = 1);
+
 -- ================= account deletion =================
 select t.as_super();
 delete from auth.users where id = 'aaaaaaaa-0000-0000-0000-000000000001';

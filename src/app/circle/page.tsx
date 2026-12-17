@@ -1,0 +1,48 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { getSettings } from "@/lib/data";
+import { createClient } from "@/lib/supabase/server";
+import { getViewer } from "@/lib/auth";
+import { EmptyState } from "@/components/WorkCard";
+import { formatDate, toBlocks, truncate } from "@/lib/text";
+
+export const metadata: Metadata = { title: "حلقة القرّاء", description: "نقاشات القرّاء وتوقعاتهم وردود الكاتب.", alternates: { canonical: "/circle" } };
+
+const DEFAULT_GUIDELINES = `نتحدث عن الأدب بمحبة واحترام.
+لا نسخر من قارئ ولا نهين أحدًا، ونختلف دون إساءة.
+نضع علامة «حرق للأحداث» على كل ما يكشف ما لم يقرأه الآخرون.
+لا إعلانات ولا روابط ترويجية ولا تكرار للتعليق نفسه.
+يحق للكاتب إخفاء ما يخالف هذه القواعد.`;
+
+export default async function CirclePage() {
+  const supabase = await createClient();
+  const [settings, viewer, featuredRes, recentRes] = await Promise.all([
+    getSettings(), getViewer(),
+    supabase.from("comments").select("id, body, created_at, chapter_id, work_id, is_spoiler, profiles(display_name), works(slug, title), chapters(number, title)").eq("status", "approved").eq("is_featured", true).order("created_at", { ascending: false }).limit(4),
+    supabase.from("comments").select("id, body, created_at, is_spoiler, is_author_reply, profiles(display_name), works(slug, title), chapters(number, title)").eq("status", "approved").order("created_at", { ascending: false }).limit(12),
+  ]);
+  type Row = { id: string; body: string; created_at: string; is_spoiler: boolean; profiles: { display_name: string } | null; works: { slug: string; title: string } | null; chapters: { number: number; title: string } | null };
+  const featured = (featuredRes.data ?? []) as unknown as Row[]; const recent = (recentRes.data ?? []) as unknown as Row[];
+  const link = (c: Row) => c.works ? `/works/${c.works.slug}${c.chapters ? `/chapters/${c.chapters.number}` : ""}#comment-${c.id}` : "#";
+  const Card = ({ c }: { c: Row }) => (
+    <li className="panel"><p className="text-sm text-muted mb-1"><b className="text-ivory">{c.profiles?.display_name ?? "قارئ"}</b> · <Link className="hover:text-gold" href={link(c)}>{c.works?.title}{c.chapters ? ` — الفصل ${c.chapters.number}` : ""}</Link> · {formatDate(c.created_at)}</p>
+      {c.is_spoiler ? <p className="text-gold text-sm">⚠ تعليق يحتوي على حرق — افتحه داخل الفصل</p> : <p className="font-read text-lg">{truncate(c.body, 220)}</p>}</li>
+  );
+  return (
+    <div className="container-x py-12">
+      <h1 className="font-title text-5xl text-gold mb-2">حلقة القرّاء</h1>
+      <p className="text-muted mb-10">مكان للحديث عن الأعمال فصلًا فصلًا. التعليقات تُكتب داخل صفحة كل فصل أو عمل.</p>
+      {!viewer && <p className="panel mb-10"><Link href="/auth/register" className="text-gold">أنشئ حسابًا مجانيًا</Link> لتعلّق وتتابع الفصول وتشارك توقعاتك. القراءة نفسها لا تحتاج حسابًا.</p>}
+      <div className="grid gap-10 md:grid-cols-[2fr_1fr]">
+        <div>
+          {featured.length > 0 && (<section className="mb-10"><h2 className="font-title text-3xl text-gold mb-4">تعليقات مميّزة</h2><ul className="space-y-3">{featured.map((c) => <Card key={c.id} c={c} />)}</ul></section>)}
+          <section><h2 className="font-title text-3xl text-gold mb-4">أحدث النقاشات</h2>
+            {recent.length === 0 ? <EmptyState title="الحلقة هادئة الآن">ستظهر هنا التعليقات المعتمدة فور نشرها.</EmptyState> : <ul className="space-y-3">{recent.map((c) => <Card key={c.id} c={c} />)}</ul>}</section>
+        </div>
+        <aside><h2 className="font-title text-3xl text-gold mb-4">آداب الحلقة</h2>
+          <div className="panel space-y-2 text-sm">{toBlocks(settings?.community_guidelines || DEFAULT_GUIDELINES.replace(/\n/g, "\n\n")).map((b, i) => b.type === "p" ? <p key={i}>{b.text}</p> : null)}</div>
+          <p className="text-xs text-muted mt-3">يمكنك الإبلاغ عن أي تعليق مسيء بزر «إبلاغ» تحته.</p></aside>
+      </div>
+    </div>
+  );
+}

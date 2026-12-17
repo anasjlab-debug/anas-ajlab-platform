@@ -1,0 +1,45 @@
+import Link from "next/link";
+import Image from "next/image";
+import { KIND_LABEL } from "@/lib/site";
+import { truncate } from "@/lib/text";
+import type { Work } from "@/lib/data";
+
+export function Cover({ work, className = "" }: { work: Pick<Work, "title" | "cover_url" | "accent_color">; className?: string }) {
+  const accent = work.accent_color ?? "#c5a46d";
+  if (work.cover_url) {
+    return (
+      <div className={`relative overflow-hidden bg-bg3 ${className}`} style={{ aspectRatio: "2 / 3" }}>
+        <Image src={work.cover_url} alt={`غلاف ${work.title}`} fill sizes="(max-width: 768px) 50vw, 280px" className="object-cover" />
+      </div>
+    );
+  }
+  // No cover uploaded yet: a typographic cover in the work's own accent colour.
+  return (
+    <div className={`relative grid place-items-center overflow-hidden p-5 text-center ${className}`}
+      style={{ aspectRatio: "2 / 3", background: `linear-gradient(160deg, ${accent}33, #0b0f18 70%)`, border: `1px solid ${accent}55` }}>
+      <span className="font-title text-2xl leading-snug" style={{ color: accent }}>{work.title}</span>
+    </div>
+  );
+}
+
+export function WorkCard({ work }: { work: Work }) {
+  return (
+    <Link href={`/works/${work.slug}`} className="group block">
+      <Cover work={work} className="transition-transform duration-300 group-hover:-translate-y-1" />
+      <div className="mt-3">
+        <span className="badge">{KIND_LABEL[work.kind]}</span>
+        <h3 className="font-title text-xl mt-1 group-hover:text-gold transition-colors">{work.title}</h3>
+        {work.summary && <p className="text-sm text-muted">{truncate(work.summary, 90)}</p>}
+      </div>
+    </Link>
+  );
+}
+
+export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <div className="panel text-center py-10">
+      <p className="font-title text-2xl text-gold mb-1">{title}</p>
+      {children && <div className="text-muted text-sm">{children}</div>}
+    </div>
+  );
+}

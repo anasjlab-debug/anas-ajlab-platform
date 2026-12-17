@@ -1,69 +1,117 @@
-import Image from "next/image";
+import Link from "next/link";
+import { CalendarClock, Quote } from "lucide-react";
+import { getAuthor, getFeaturedWork, getLatestChapters, getQuoteOfDay, getRecentWorks, getUpcoming } from "@/lib/data";
+import { isSupabaseConfigured } from "@/lib/env";
+import { Cover, EmptyState, WorkCard } from "@/components/WorkCard";
+import { Countdown } from "@/components/Countdown";
+import { KIND_LABEL } from "@/lib/site";
+import { formatDate, toArabicDigits, truncate } from "@/lib/text";
 
-export default function Home() {
+export default async function HomePage() {
+  if (!isSupabaseConfigured()) return <SetupNotice />;
+  const [author, featured, latest, recent, quote, upcoming] = await Promise.all([
+    getAuthor(), getFeaturedWork(), getLatestChapters(5), getRecentWorks(6), getQuoteOfDay(), getUpcoming(4),
+  ]);
+  const authorName = author?.name_ar || author?.name_en || "أنس أجلاب";
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <>
+      <section className="container-x grid gap-10 py-16 md:py-24 md:grid-cols-[1.2fr_1fr] items-center">
+        <div>
+          <p className="eyebrow mb-4">دار رقمية للأدب</p>
+          <h1 className="font-title text-5xl md:text-7xl leading-tight text-ivory">{authorName}</h1>
+          <p className="font-title text-2xl text-gold mt-4">{author?.tagline ?? "رواية، شعر، وتأملات"}</p>
+          <p className="text-muted mt-6 max-w-xl">اقرأ مجانًا بلا تسجيل. وإن أحببت، انضمّ إلى حلقة القرّاء لتتابع الفصول الجديدة وتشارك رأيك وتوقعاتك.</p>
+          <div className="flex flex-wrap gap-3 mt-8">
+            <Link href="/library" className="btn btn-solid">تصفّح المكتبة</Link>
+            <Link href="/circle" className="btn">حلقة القرّاء</Link>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        {featured ? (
+          <Link href={`/works/${featured.slug}`} className="block max-w-xs mx-auto w-full group">
+            <p className="eyebrow mb-2 text-center">العمل المختار</p>
+            <Cover work={featured} className="shadow-[0_30px_80px_-20px_#000] group-hover:-translate-y-1 transition-transform" />
+            <p className="font-title text-2xl text-center mt-4">{featured.title}</p>
+            <p className="text-center text-sm text-muted">{KIND_LABEL[featured.kind]}</p>
+          </Link>
+        ) : (<EmptyState title="أول عمل يوشك أن يظهر">سيظهر هنا العمل المختار حين ينشره الكاتب من الاستوديو.</EmptyState>)}
+      </section>
+
+      <hr className="rule container-x" />
+
+      <section className="container-x py-14 grid gap-10 md:grid-cols-2">
+        <div>
+          <h2 className="font-title text-3xl text-gold mb-5">أحدث الفصول</h2>
+          {latest.length === 0 ? <EmptyState title="لا فصول منشورة بعد" /> : (
+            <ul className="divide-y divide-line">
+              {latest.map((c) => (
+                <li key={c.id}>
+                  <Link href={`/works/${c.works.slug}/chapters/${c.number}`} className="flex items-baseline justify-between gap-4 py-3 hover:text-gold transition-colors">
+                    <span><span className="text-muted text-sm">{c.works.title} · </span><span className="font-title text-lg">الفصل {toArabicDigits(c.number)}: {c.title}</span></span>
+                    <span className="text-xs text-muted whitespace-nowrap">{c.published_at && formatDate(c.published_at)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      </main>
+        <div>
+          <h2 className="font-title text-3xl text-gold mb-5 flex items-center gap-2"><CalendarClock aria-hidden /> الفصول القادمة</h2>
+          {upcoming.length === 0 ? <EmptyState title="لا مواعيد معلنة">حين يجدول الكاتب فصلًا جديدًا سيظهر موعده هنا.</EmptyState> : (
+            <ul className="space-y-3">
+              {upcoming.map((u, i) => (
+                <li key={u.id} className="panel">
+                  <p className="text-sm text-muted">{u.work!.title} · الفصل {toArabicDigits(u.number)}</p>
+                  {u.teaser && <p className="font-title text-lg my-1">{truncate(u.teaser, 120)}</p>}
+                  <p className="text-sm">{formatDate(u.scheduled_at, true)}</p>
+                  {i === 0 && <div className="mt-2"><Countdown to={u.scheduled_at} /></div>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      {quote && (
+        <section className="bg-bg2 border-y border-line">
+          <figure className="narrow-x py-14 text-center">
+            <Quote className="mx-auto text-gold mb-4" aria-hidden />
+            <blockquote className="font-title text-3xl md:text-4xl leading-relaxed">{quote.text}</blockquote>
+            <figcaption className="text-muted mt-4 text-sm">
+              {quote.work ? <Link href={`/works/${quote.work.slug}`} className="hover:text-gold">— {quote.work.title}</Link> : quote.source_note ? `— ${quote.source_note}` : null}
+            </figcaption>
+          </figure>
+        </section>
+      )}
+
+      <section className="container-x py-16">
+        <div className="flex items-end justify-between mb-6"><h2 className="font-title text-3xl text-gold">أعمال حديثة</h2><Link href="/library" className="text-sm text-muted hover:text-gold">كل الأعمال ←</Link></div>
+        {recent.length === 0 ? <EmptyState title="المكتبة فارغة حاليًا" /> : (
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-6">{recent.map((w) => <WorkCard key={w.id} work={w} />)}</div>
+        )}
+      </section>
+
+      <section className="container-x pb-16 grid gap-6 md:grid-cols-2">
+        <div className="panel">
+          <h2 className="font-title text-2xl text-gold mb-2">عن الكاتب</h2>
+          {author?.biography ? <p className="text-muted">{truncate(author.biography, 300)}</p> : <p className="text-muted">ستظهر هنا نبذة الكاتب حين يكتبها من الاستوديو.</p>}
+          <Link href="/author" className="btn btn-sm mt-4">اقرأ المزيد</Link>
+        </div>
+        <div className="panel">
+          <h2 className="font-title text-2xl text-gold mb-2">حلقة القرّاء</h2>
+          <p className="text-muted">نقاشات حول كل فصل، توقعات واستطلاعات، وردود من الكاتب نفسه. الانضمام مجاني.</p>
+          <Link href="/circle" className="btn btn-sm mt-4">ادخل الحلقة</Link>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function SetupNotice() {
+  return (
+    <div className="narrow-x py-24">
+      <h1 className="font-title text-4xl text-gold mb-4">المنصة تنتظر الإعداد</h1>
+      <p className="text-muted">لم تُضبط متغيرات الاتصال بـ Supabase بعد. انسخ <code dir="ltr">.env.example</code> إلى <code dir="ltr">.env.local</code> واملأ القيم، ثم أعد التشغيل. التفاصيل في <code dir="ltr">docs/DEPLOYMENT.md</code>.</p>
     </div>
   );
 }
