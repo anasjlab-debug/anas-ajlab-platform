@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element -- previews of author-chosen https images from any host */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -74,7 +75,7 @@ export default async function ChapterPage({ params }: Props) {
           <Link href={`/works/${slug}`} className="eyebrow">{work.title}</Link>
           <p className="text-[var(--r-muted)] mt-2">الفصل {toArabicDigits(chapter.number)} · {toArabicDigits(chapter.reading_minutes)} دقائق قراءة</p>
           <h1 className="font-title text-4xl md:text-5xl mt-2">{chapter.title}</h1>
-          {chapter.atmosphere_url && /* eslint-disable-next-line @next/next/no-img-element */ <img src={chapter.atmosphere_url} alt="" loading="lazy" className="mx-auto mt-6 max-h-72 w-full object-cover opacity-90" />}
+          {chapter.atmosphere_url && (<img src={chapter.atmosphere_url} alt="" loading="lazy" className="mx-auto mt-6 max-h-72 w-full object-cover opacity-90" />)}
         </header>
         <div className="prose-ar">{blocks.map((b, i) => b.type === "p" ? <p key={i} className="whitespace-pre-line">{b.text}</p> : <div key={i} className="scene-break" aria-hidden>* * *</div>)}</div>
         {chapter.author_note && <aside className="mt-12 border-t border-[var(--r-line)] pt-6 text-[var(--r-muted)]"><p className="eyebrow mb-1">كلمة الكاتب</p><p className="font-read whitespace-pre-line">{chapter.author_note}</p></aside>}

@@ -17,3 +17,15 @@ Installed PostgreSQL 16 locally to test migrations and RLS for real.
 `supabase/migrations/0001..0003`, tested by `supabase/tests/run.sh` against local PostgreSQL 16 with a Supabase shim: **89/89 checks pass**.
 Bugs found and fixed by those tests: non-immutable generated column; blanket revoke wiping a view grant; guard trigger referencing a column absent on one table; FK `SET NULL` colliding with the comment-edit guard; reply notifications going to thread root instead of the replied-to reader.
 Limitation: the shim is not real Supabase. Re-run the policy checks against the real project once it exists (docs/DEPLOYMENT.md).
+
+## Application (done)
+Public site (home, library with search/filter/sort, work pages with lore gating + polls + predictions, chapter reader, poems, author, circle, reader profiles, privacy), auth (register/login/logout/forgot/reset/callback/delete account), account area (profile, notification preferences, badges, library, history, bookmarks), notifications, Author Studio (dashboard, works, chapters with scheduling and preview, poems, lore, polls, moderation incl. reports/predictions/author replies, calendar, quotes, media, readers with audited e-mail reveal, author profile, settings, broadcast), SEO (metadata, Open Graph, JSON-LD, sitemap, robots), PWA (manifest, icons, service worker, offline page), quote cards.
+
+## Findings during development
+- Build found server pages passing render-functions to client components (fixed by moving forms into client components).
+- Smoke test found nothing wrong in the app but exposed three mock-fidelity gaps (embedded joins, eq filters) — fixed in the mock.
+- Image renderer cannot parse several Arabic fonts (Amiri, Naskh, Scheherazade, Lateef) and lays words out left-to-right; solved with Markazi Text + manual RTL line layout, verified visually.
+- Morocco's time zone changed on 2026-09-20 (now permanent UTC+0); scheduling follows the tz database.
+
+## Known gaps / next steps
+See docs/TESTING.md ("NOT verified"). Also: library cards don't show per-reader reading status; no French/English UI; no rich-text editor (plain text with blank-line paragraphs by design).

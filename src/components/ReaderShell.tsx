@@ -33,8 +33,9 @@ export function ReaderShell({ chapterId, workSlug, number, title, isLoggedIn, se
 
   const flash = useCallback((m: string) => { setToast(m); setTimeout(() => setToast(null), 2500); }, []);
 
-  // preferences + resume point
+  // preferences + resume point: localStorage is only readable after hydration (reading it during render would mismatch SSR)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPrefs(load("reader-prefs", DEFAULTS));
     const local = load<{ p: number }>(progressKey, { p: 0 }).p;
     const best = Math.max(serverProgress, local);
@@ -107,6 +108,12 @@ export function ReaderShell({ chapterId, workSlug, number, title, isLoggedIn, se
     } catch { /* user cancelled */ }
   };
 
+  const openCard = () => {
+    if (!selection || selection.text.length > 280) return flash("اختر مقطعًا أقصر (حتى 280 حرفًا) لبطاقة الصورة");
+    const q = new URLSearchParams({ work: workSlug, n: String(number), q: selection.text });
+    window.open(`/api/quote-card?${q.toString()}`, "_blank", "noopener");
+  };
+
   return (
     <div className="reader min-h-screen" data-theme={prefs.theme} data-immersive={immersive}
       style={{ ["--reader-size" as string]: `${prefs.size}rem`, ["--reader-leading" as string]: String(prefs.leading) }}>
@@ -146,7 +153,10 @@ export function ReaderShell({ chapterId, workSlug, number, title, isLoggedIn, se
       <article ref={articleRef} className="narrow-x py-10" aria-label={title}>{children}</article>
 
       {selection && (
-        <button onClick={shareQuote} className="fixed bottom-6 inset-x-0 mx-auto w-fit z-50 btn btn-solid shadow-2xl no-print"><Share2 size={16} aria-hidden /> شارك الاقتباس</button>
+        <div className="fixed bottom-6 inset-x-0 mx-auto w-fit z-50 flex gap-2 no-print">
+          <button onClick={shareQuote} className="btn btn-solid shadow-2xl"><Share2 size={16} aria-hidden /> شارك الاقتباس</button>
+          <button onClick={openCard} className="btn bg-[var(--r-bg)] shadow-2xl">بطاقة صورة</button>
+        </div>
       )}
       {toast && <div role="status" className="fixed bottom-20 inset-x-0 mx-auto w-fit z-50 panel text-sm text-ivory">{toast}</div>}
 

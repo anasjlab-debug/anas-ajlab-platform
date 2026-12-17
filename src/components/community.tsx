@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Flag, Heart, Lightbulb, Sparkles, ThumbsUp, UserPlus, Star, BookmarkPlus } from "lucide-react";
 import { postComment, react, reportComment, toggleFavorite, toggleFollow, vote, postPrediction } from "@/app/actions/reader";
 import type { ActionState } from "@/app/actions/result";
@@ -101,10 +102,11 @@ export function ReportButton({ commentId, loggedIn }: { commentId: string; logge
 
 /** Follow / favourite toggles. Optimistic, with login redirect when signed out. */
 export function WorkActions({ workId, slug, following, favorite, loggedIn }: { workId: string; slug: string; following: boolean; favorite: boolean; loggedIn: boolean }) {
+  const router = useRouter();
   const [f, setF] = useState(following); const [v, setV] = useState(favorite);
   const [msg, setMsg] = useState<string | null>(null); const [pending, start] = useTransition();
   const run = (kind: "follow" | "fav") => {
-    if (!loggedIn) { window.location.href = `/auth/login?next=${encodeURIComponent(`/works/${slug}`)}`; return; }
+    if (!loggedIn) { router.push(`/auth/login?next=${encodeURIComponent(`/works/${slug}`)}`); return; }
     start(async () => {
       const r = await (kind === "follow" ? toggleFollow(workId, slug) : toggleFavorite(workId, slug));
       if (r.error) setMsg(r.error); else (kind === "follow" ? setF : setV)(!!r.active);
@@ -122,8 +124,10 @@ export function WorkActions({ workId, slug, following, favorite, loggedIn }: { w
 export function PollCard({ poll, path, loggedIn }: {
   poll: { id: string; kind: string; question: string; closes_at: string | null; results: { option_id: string; label: string; votes: number }[]; myVote: string | null }; path: string; loggedIn: boolean;
 }) {
+  const router = useRouter();
   const [msg, setMsg] = useState<string | null>(null); const [pending, start] = useTransition();
-  const closed = poll.closes_at ? new Date(poll.closes_at).getTime() < Date.now() : false;
+  const [now] = useState(() => Date.now());
+  const closed = poll.closes_at ? new Date(poll.closes_at).getTime() < now : false;
   const total = poll.results.reduce((s, r) => s + Number(r.votes), 0);
   const canVote = !poll.myVote && !closed;
   return (
@@ -137,7 +141,7 @@ export function PollCard({ poll, path, loggedIn }: {
             <li key={r.option_id}>
               {canVote ? (
                 <button className="btn btn-ghost w-full justify-between" disabled={pending} onClick={() => {
-                  if (!loggedIn) { window.location.href = `/auth/login?next=${encodeURIComponent(path)}`; return; }
+                  if (!loggedIn) { router.push(`/auth/login?next=${encodeURIComponent(path)}`); return; }
                   start(async () => { const x = await vote(poll.id, r.option_id, path); if (x.error) setMsg(x.error); });
                 }}>{r.label}</button>
               ) : (

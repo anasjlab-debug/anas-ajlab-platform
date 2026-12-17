@@ -13,6 +13,9 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { RegisterSW } from "@/components/RegisterSW";
 
+// Every page depends on the reader's session (header, notifications, comments): never prerender at build time.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
   title: { default: SITE.name, template: `%s · ${SITE.name}` },

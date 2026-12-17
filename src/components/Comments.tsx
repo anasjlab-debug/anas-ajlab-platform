@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Star } from "lucide-react";
 import type { CommentRow } from "@/lib/data";
 import { formatDate } from "@/lib/text";
@@ -17,7 +18,7 @@ export function Comments({ comments, reactions, mine, workId, chapterId, path, v
     return (
       <div id={`comment-${c.id}`} className={`${nested ? "ms-6 border-s border-line ps-4" : ""} py-4`}>
         <div className="flex flex-wrap items-center gap-2 text-sm mb-1">
-          <b className={c.is_author_reply ? "text-gold" : ""}>{name}</b>
+          {c.profiles ? <Link href={`/readers/${encodeURIComponent(c.profiles.username)}`} className={`font-semibold hover:text-gold ${c.is_author_reply ? "text-gold" : ""}`}>{name}</Link> : <b>{name}</b>}
           {c.is_author_reply && <span className="badge">الكاتب</span>}
           {c.is_featured && <span className="badge"><Star size={11} className="inline" aria-hidden /> مميّز</span>}
           {c.status === "pending" && <span className="badge !text-muted">قيد المراجعة — يراه صاحبه فقط</span>}

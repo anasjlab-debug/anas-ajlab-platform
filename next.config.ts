@@ -9,6 +9,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // the quotation-card route reads bundled Arabic fonts at runtime
+  outputFileTracingIncludes: { "/api/quote-card": ["./assets/fonts/**/*"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

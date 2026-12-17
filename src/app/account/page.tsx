@@ -2,15 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { removeBookmark, updateNotificationPrefs, updateProfile } from "@/app/actions/reader";
-import { deleteAccountAction } from "@/app/actions/auth";
-import { ActionForm, Field } from "@/components/Form";
+import { removeBookmark } from "@/app/actions/reader";
+import { DeleteAccountForm, PrefsForm, ProfileForm } from "./forms";
 import { EmptyState } from "@/components/WorkCard";
 import { formatDate, toArabicDigits } from "@/lib/text";
 
 export const metadata: Metadata = { title: "حسابي", robots: { index: false } };
-
-const PREF_LABELS: [string, string][] = [["new_chapter", "فصول جديدة في الأعمال التي أتابعها"], ["reply", "ردود على تعليقاتي"], ["author_reply", "ردود الكاتب"], ["reaction", "تفاعلات على تعليقاتي"], ["announcement", "إعلانات النشر"], ["badge", "الأوسمة الجديدة"]];
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   const viewer = await requireUser("/account");
@@ -34,15 +31,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <p className="text-muted text-sm mt-2">بريدك: <span dir="ltr">{email}</span> — خاص بك ولا يظهر لأي زائر.</p></div>
 
       <section><h2 className="font-title text-2xl mb-3">الملف الشخصي</h2>
-        <ActionForm action={updateProfile} submit="حفظ">{(s) => (<>
-          <Field name="displayName" label="اسم العرض (علني)" state={s} defaultValue={profile?.display_name} />
-          <Field name="username" label="اسم المستخدم (علني)" state={s} defaultValue={profile?.username} />
-          <Field name="realName" label="الاسم الحقيقي (اختياري، خاص)" state={s} required={false} defaultValue={priv?.real_name ?? ""} />
-          <div><label htmlFor="bio" className="label">نبذة (اختياري)</label><textarea id="bio" name="bio" className="textarea !min-h-[90px]" maxLength={500} defaultValue={profile?.bio ?? ""} /></div></>)}</ActionForm></section>
+        <ProfileForm displayName={profile?.display_name ?? ""} username={profile?.username ?? ""} realName={priv?.real_name ?? ""} bio={profile?.bio ?? ""} /></section>
 
       <section><h2 className="font-title text-2xl mb-3">الإشعارات</h2>
-        <ActionForm action={updateNotificationPrefs} submit="حفظ التفضيلات">{() => (<ul className="space-y-2">{PREF_LABELS.map(([k, l]) => (
-          <li key={k}><label className="flex items-center gap-2"><input type="checkbox" name={k} defaultChecked={prefs[k] ?? true} /> {l}</label></li>))}</ul>)}</ActionForm></section>
+        <PrefsForm prefs={prefs} /></section>
 
       <section><h2 className="font-title text-2xl mb-3">أوسمتي</h2>
         {!badges?.length ? <EmptyState title="لا أوسمة بعد">تُمنح الأوسمة بهدوء وأنت تقرأ وتشارك.</EmptyState> : (
@@ -61,7 +53,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
       <section className="lg:col-span-2 panel border-danger"><h2 className="font-title text-2xl text-danger mb-2">حذف الحساب</h2>
         <p className="text-sm text-muted mb-4">يُحذف حسابك وبياناتك الخاصة نهائيًا. تعليقاتك التي تلقّت ردودًا تبقى مجهولة الاسم بنص محذوف ليبقى النقاش مفهومًا؛ والباقي يُمحى. لا يمكن التراجع.</p>
-        <ActionForm action={deleteAccountAction} submit="احذف حسابي نهائيًا" danger>{(s) => <Field name="confirm" label="اكتب كلمة «حذف» للتأكيد" state={s} />}</ActionForm></section>
+        <DeleteAccountForm /></section>
     </div>
   );
 }
