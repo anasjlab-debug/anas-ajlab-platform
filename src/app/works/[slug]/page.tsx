@@ -65,15 +65,15 @@ export default async function WorkPage({ params, searchParams }: Props) {
   const jsonLd = { "@context": "https://schema.org", "@type": work.kind === "poetry" ? "Book" : "CreativeWorkSeries", name: work.title, author: { "@type": "Person", name: "Anas Ajlab" }, inLanguage: "ar", url: `${siteUrl()}${path}`, ...(coverUrl ? { image: coverUrl } : {}), ...(work.summary ? { description: work.summary } : {}) };
 
   return (
-    <div className="container-x py-12">
+    <div className="container-x work-page">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
-      <div className="grid gap-10 md:grid-cols-[260px_1fr]">
-        <div className="max-w-[260px] mx-auto md:mx-0 w-full"><Cover work={work} /></div>
-        <div>
+      <header className="work-hero grid gap-10 md:grid-cols-[minmax(220px,300px)_1fr]">
+        <div className="work-hero-cover max-w-[300px] mx-auto md:mx-0 w-full"><Cover work={work} /></div>
+        <div className="work-hero-copy">
           <span className="badge">{KIND_LABEL[work.kind]}</span>{work.status === "archived" && <span className="badge ms-2 !text-muted">مؤرشف</span>}
-          <h1 className="font-title text-5xl mt-2" style={{ color: work.accent_color ?? undefined }}>{work.title}</h1>
+          <h1 className="work-hero-title font-title mt-3" style={{ color: work.accent_color ?? undefined }}>{work.title}</h1>
           {work.subtitle && <p className="font-title text-2xl text-muted">{work.subtitle}</p>}
-          {work.summary && <div className="font-read text-xl leading-loose mt-5 space-y-3">{toBlocks(work.summary).map((b, i) => b.type === "p" ? <p key={i}>{b.text}</p> : null)}</div>}
+          {work.summary && <div className="work-hero-summary font-read text-xl leading-loose mt-5 space-y-3">{toBlocks(work.summary).map((b, i) => b.type === "p" ? <p key={i}>{b.text}</p> : null)}</div>}
           <div className="flex flex-wrap gap-3 mt-6">
             {resume ? <Link className="btn btn-solid" href={`${path}/chapters/${resume.number}`}>تابع القراءة (الفصل {toArabicDigits(resume.number)})</Link>
               : first ? <Link className="btn btn-solid" href={`${path}/chapters/${first.number}`}>ابدأ القراءة</Link> : poems[0] ? <Link className="btn btn-solid" href={`${path}/poems/${poems[0].slug}`}>ابدأ القراءة</Link> : null}
@@ -81,7 +81,7 @@ export default async function WorkPage({ params, searchParams }: Props) {
           {work.is_serialized && <div className="mt-4"><WorkActions workId={work.id} slug={work.slug} following={following} favorite={favorite} loggedIn={!!viewer} /></div>}
           {!work.is_serialized && <div className="mt-4"><WorkActions workId={work.id} slug={work.slug} following={following} favorite={favorite} loggedIn={!!viewer} /></div>}
         </div>
-      </div>
+      </header>
 
       {next && (
         <section className="panel mt-12 text-center" aria-label="الفصل القادم">

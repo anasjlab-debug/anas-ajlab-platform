@@ -22,12 +22,13 @@ export async function Header() {
     unread = count ?? 0;
   }
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-[#080b12e6] backdrop-blur no-print">
+    <header className="site-header sticky top-0 z-40 border-b border-line no-print">
       <div className="container-x flex items-center justify-between gap-4 py-3">
-        <Link href="/" className="flex items-center gap-2 font-title text-xl text-gold" aria-label={SITE.name}>
-          <BookOpen size={22} aria-hidden /> <span>أنس أجلاب</span>
+        <Link href="/" className="site-brand flex items-center gap-3 font-title text-2xl text-gold" aria-label={SITE.name}>
+          <span className="site-brand-mark" aria-hidden><BookOpen size={20} /></span>
+          <span>أنس أجلاب</span>
         </Link>
-        <nav aria-label="التنقل الرئيسي" className="hidden md:flex items-center gap-6 text-[0.95rem]">
+        <nav aria-label="التنقل الرئيسي" className="site-nav hidden md:flex items-center gap-6 text-[0.95rem]">
           {NAV.map((n) => (<Link key={n.href} href={n.href} className="hover:text-gold transition-colors">{n.label}</Link>))}
         </nav>
         <div className="flex items-center gap-2">
@@ -50,7 +51,7 @@ export async function Header() {
           )}
         </div>
       </div>
-      <nav aria-label="التنقل المختصر" className="md:hidden container-x flex gap-5 overflow-x-auto pb-2 text-sm">
+      <nav aria-label="التنقل المختصر" className="site-nav mobile-nav md:hidden container-x flex gap-5 overflow-x-auto pb-2 text-sm">
         {NAV.map((n) => (<Link key={n.href} href={n.href} className="whitespace-nowrap text-muted hover:text-gold">{n.label}</Link>))}
       </nav>
     </header>

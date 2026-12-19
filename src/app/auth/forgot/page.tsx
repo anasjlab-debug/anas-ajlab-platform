@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "استعادة كلمة المرور
 
 export default function ForgotPage() {
   return (
-    <div className="narrow-x py-16">
+    <div className="narrow-x auth-page">
       <h1 className="font-title text-4xl text-gold mb-8">استعادة كلمة المرور</h1>
       <ForgotForm />
     </div>

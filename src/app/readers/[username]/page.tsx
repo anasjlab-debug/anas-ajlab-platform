@@ -29,7 +29,7 @@ export default async function ReaderProfile({ params }: Props) {
   const r = await load((await params).username);
   if (!r) notFound();
   return (
-    <div className="narrow-x py-14">
+    <div className="narrow-x reader-profile py-14">
       <h1 className="font-title text-5xl text-gold">{r.profile.display_name}</h1>
       <p className="text-muted" dir="ltr">@{r.profile.username}</p>
       <p className="text-sm text-muted mt-2">عضو منذ {formatDate(r.profile.created_at)} · {r.comments} تعليق منشور</p>

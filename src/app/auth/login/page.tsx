@@ -12,7 +12,7 @@ const NOTICES: Record<string, string> = {
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; notice?: string }> }) {
   const { next, notice } = await searchParams;
   return (
-    <div className="narrow-x py-16">
+    <div className="narrow-x auth-page">
       <h1 className="font-title text-4xl text-gold mb-2">تسجيل الدخول</h1>
       <p className="text-muted mb-8">القراءة مفتوحة للجميع. الحساب مطلوب فقط للتعليق والمتابعة وحفظ تقدّمك.</p>
       {notice && NOTICES[notice] && <p role="status" className="panel mb-6 text-sm">{NOTICES[notice]}</p>}

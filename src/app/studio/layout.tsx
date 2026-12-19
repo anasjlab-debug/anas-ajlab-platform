@@ -12,14 +12,14 @@ const LINKS = [
 export default async function StudioLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
   return (
-    <div className="container-x py-8 grid gap-8 md:grid-cols-[200px_1fr]">
-      <nav aria-label="قائمة الاستوديو" className="md:sticky md:top-24 self-start">
+    <div className="container-x studio-shell py-8 grid gap-8 md:grid-cols-[200px_1fr]">
+      <nav aria-label="قائمة الاستوديو" className="studio-nav md:sticky md:top-24 self-start">
         <p className="font-title text-2xl text-gold mb-3">الاستوديو</p>
         <ul className="flex md:block gap-2 overflow-x-auto md:space-y-1">
           {LINKS.map(([href, label]) => (<li key={href}><Link href={href} className="block px-3 py-2 whitespace-nowrap border border-transparent hover:border-line hover:text-gold">{label}</Link></li>))}
         </ul>
       </nav>
-      <div className="min-w-0">{children}</div>
+      <div className="studio-content min-w-0">{children}</div>
     </div>
   );
 }

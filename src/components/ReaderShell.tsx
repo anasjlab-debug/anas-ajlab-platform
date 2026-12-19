@@ -121,7 +121,7 @@ export function ReaderShell({ chapterId, workSlug, number, title, isLoggedIn, se
         <div className="h-full bg-gold transition-[width] duration-150" style={{ width: `${progress * 100}%`, marginInlineStart: 0 }} />
       </div>
 
-      <div className="reader-chrome sticky top-[52px] z-30 border-b border-[var(--r-line)] bg-[var(--r-bg)]/95 backdrop-blur no-print">
+      <div className="reader-chrome reader-toolbar sticky z-30 border-b border-[var(--r-line)] bg-[var(--r-bg)]/95 backdrop-blur no-print">
         <div className="narrow-x flex flex-wrap items-center justify-between gap-2 py-2 text-[var(--r-muted)]">
           <button className="btn btn-ghost btn-sm" onClick={() => setTocOpen(true)} aria-label="فهرس الفصول"><List size={16} aria-hidden /> الفهرس</button>
           <div className="flex items-center gap-1" role="group" aria-label="خيارات القراءة">
@@ -162,7 +162,7 @@ export function ReaderShell({ chapterId, workSlug, number, title, isLoggedIn, se
 
       {tocOpen && (
         <div className="fixed inset-0 z-[60] bg-black/70" onClick={() => setTocOpen(false)} role="dialog" aria-modal="true" aria-label="فهرس الفصول">
-          <div className="absolute inset-y-0 start-0 w-[min(22rem,90vw)] bg-bg2 p-5 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="reader-toc-panel absolute inset-y-0 start-0 w-[min(22rem,90vw)] bg-bg2 p-5 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4"><h2 className="font-title text-2xl text-gold">الفصول</h2><button className="btn btn-ghost btn-sm" onClick={() => setTocOpen(false)} autoFocus>إغلاق</button></div>
             <ol className="space-y-1">
               {toc.map((c) => (

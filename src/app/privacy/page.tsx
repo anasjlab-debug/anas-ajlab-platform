@@ -4,7 +4,7 @@ export const metadata: Metadata = { title: "الخصوصية", alternates: { can
 
 export default function PrivacyPage() {
   return (
-    <div className="narrow-x py-14 space-y-4 leading-loose">
+    <div className="narrow-x privacy-page py-14 space-y-4 leading-loose">
       <h1 className="font-title text-5xl text-gold">الخصوصية</h1>
       <p>القراءة في هذه المنصة لا تتطلب حسابًا ولا نتتبّعك بملفات تعريف ارتباط إعلانية؛ لا توجد إعلانات هنا.</p>
       <h2 className="font-title text-2xl text-gold">ما نحفظه عند إنشاء حساب</h2>

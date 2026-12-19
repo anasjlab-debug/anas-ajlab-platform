@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "كلمة مرور جديدة", robot
 
 export default function ResetPage() {
   return (
-    <div className="narrow-x py-16">
+    <div className="narrow-x auth-page">
       <h1 className="font-title text-4xl text-gold mb-8">كلمة مرور جديدة</h1>
       <ResetForm />
     </div>

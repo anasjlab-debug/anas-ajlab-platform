@@ -14,7 +14,7 @@ export async function Footer() {
   }
   const links = Object.entries(socials).filter(([, v]) => typeof v === "string" && v.startsWith("https://"));
   return (
-    <footer className="border-t border-line mt-24 no-print">
+    <footer className="site-footer border-t border-line mt-24 no-print">
       <div className="container-x py-10 grid gap-8 md:grid-cols-3 text-sm text-muted">
         <div>
           <p className="font-title text-xl text-gold mb-2">{SITE.name}</p>

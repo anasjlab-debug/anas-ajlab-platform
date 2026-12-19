@@ -20,7 +20,7 @@ export default async function PoemPage({ params }: Props) {
   const i = poems.findIndex((x) => x.slug === poem); if (i < 0) notFound();
   const p = poems[i];
   return (
-    <div className="narrow-x py-14 text-center">
+    <div className="narrow-x poem-page py-14 text-center">
       <Link href={`/works/${slug}`} className="eyebrow">{work.title}</Link>
       <h1 className="font-title text-5xl text-gold my-4">{p.title}</h1>
       <p className="text-muted mb-8">قصيدة {toArabicDigits(p.position)}</p>

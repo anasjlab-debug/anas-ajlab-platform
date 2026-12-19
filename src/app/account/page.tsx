@@ -30,7 +30,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const prefs = (priv?.notification_prefs ?? {}) as Record<string, boolean>;
   type Rel<T> = T | null;
   return (
-    <div className="container-x py-12 grid gap-10 lg:grid-cols-2">
+    <div className="container-x account-page grid gap-10 lg:grid-cols-2">
       <div className="lg:col-span-2"><h1 className="font-title text-5xl text-gold">حسابي</h1>
         {notice === "password-changed" && <p role="status" className="panel mt-4 text-ok">تم تغيير كلمة المرور.</p>}
         <p className="text-muted text-sm mt-2">بريدك: <span dir="ltr">{email}</span> — خاص بك ولا يظهر لأي زائر.</p></div>

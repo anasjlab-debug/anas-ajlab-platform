@@ -82,7 +82,7 @@ export default async function ChapterPage({ params, searchParams }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <ReaderShell chapterId={chapter.id} workSlug={slug} number={chapter.number} title={chapter.title} isLoggedIn={!!viewer} serverProgress={serverProgress}
         toc={list.map((c) => ({ number: c.number, title: c.title }))} audioUrl={chapter.audio_url}>
-        <header className="text-center mb-10 reader-chrome-keep">
+        <header className="reader-heading text-center mb-10 reader-chrome-keep">
           <Link href={`/works/${slug}`} className="eyebrow">{work.title}</Link>
           <p className="text-[var(--r-muted)] mt-2">الفصل {toArabicDigits(chapter.number)} · {toArabicDigits(chapter.reading_minutes)} دقائق قراءة</p>
           <h1 className="font-title text-4xl md:text-5xl mt-2">{chapter.title}</h1>

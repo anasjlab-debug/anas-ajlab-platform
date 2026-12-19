@@ -11,10 +11,13 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   const works = await searchWorks(sp);
   const active = Boolean(sp.q || sp.kind);
   return (
-    <div className="container-x py-12">
-      <h1 className="font-title text-5xl text-gold mb-2">المكتبة</h1>
-      <p className="text-muted mb-8">كل الأعمال مفتوحة للقراءة بلا تسجيل.</p>
-      <form role="search" className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_auto] mb-10">
+    <div className="container-x library-page">
+      <header className="page-intro">
+        <p className="eyebrow">رفوف مفتوحة للقراءة</p>
+        <h1 className="font-title text-gold">المكتبة</h1>
+        <p className="text-muted">كل الأعمال مفتوحة للقراءة بلا تسجيل. ابحث في العناوين، أو اختر النوع والترتيب.</p>
+      </header>
+      <form role="search" className="library-filter grid gap-3 md:grid-cols-[2fr_1fr_1fr_auto]">
         <div><label htmlFor="q" className="label">بحث</label><input id="q" name="q" defaultValue={sp.q ?? ""} className="input" placeholder="عنوان، كلمة مفتاحية…" maxLength={80} /></div>
         <div><label htmlFor="kind" className="label">النوع</label>
           <select id="kind" name="kind" defaultValue={sp.kind ?? ""} className="select"><option value="">الكل</option>{Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
