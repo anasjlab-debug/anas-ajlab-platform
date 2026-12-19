@@ -16,15 +16,30 @@ export default async function EditWork({ params, searchParams }: { params: Promi
   const supabase = await createClient();
   const isNew = id === "new";
   if (!isNew && !UUID.test(id)) notFound();
-  const { data: w } = isNew ? { data: null } : await supabase.from("works").select("*").eq("id", id).maybeSingle();
+  const workResult = isNew ? { data: null, error: null } : await supabase.from("works").select("*").eq("id", id).maybeSingle();
+  if (workResult.error) throw new Error("تعذّر تحميل العمل في الاستوديو.");
+  const w = workResult.data;
   if (!isNew && !w) notFound();
 
-  const [chapters, poems, lore, polls] = isNew ? [[], [], [], []] : await Promise.all([
-    supabase.from("chapters").select("id, number, title, status, scheduled_at, published_at").eq("work_id", id).order("number").then((r) => r.data ?? []),
-    supabase.from("poems").select("id, position, title, slug, status").eq("work_id", id).order("position").then((r) => r.data ?? []),
-    supabase.from("lore_entries").select("id, kind, title, reveal_after_chapter, status").eq("work_id", id).order("kind").then((r) => r.data ?? []),
-    supabase.from("polls").select("id, kind, question, is_active").eq("work_id", id).order("created_at", { ascending: false }).then((r) => r.data ?? []),
-  ]);
+  let chapters: { id: string; number: number; title: string; status: string; scheduled_at: string | null; published_at: string | null }[] = [];
+  let poems: { id: string; position: number; title: string; slug: string; status: string }[] = [];
+  let lore: { id: string; kind: string; title: string; reveal_after_chapter: number; status: string }[] = [];
+  let polls: { id: string; kind: string; question: string; is_active: boolean }[] = [];
+  if (!isNew) {
+    const [chapterResult, poemResult, loreResult, pollResult] = await Promise.all([
+      supabase.from("chapters").select("id, number, title, status, scheduled_at, published_at").eq("work_id", id).order("number"),
+      supabase.from("poems").select("id, position, title, slug, status").eq("work_id", id).order("position"),
+      supabase.from("lore_entries").select("id, kind, title, reveal_after_chapter, status").eq("work_id", id).order("kind"),
+      supabase.from("polls").select("id, kind, question, is_active").eq("work_id", id).order("created_at", { ascending: false }),
+    ]);
+    if (chapterResult.error || poemResult.error || loreResult.error || pollResult.error) {
+      throw new Error("تعذّر تحميل محتوى العمل في الاستوديو.");
+    }
+    chapters = chapterResult.data ?? [];
+    poems = poemResult.data ?? [];
+    lore = loreResult.data ?? [];
+    polls = pollResult.data ?? [];
+  }
 
   return (
     <div className="space-y-12">

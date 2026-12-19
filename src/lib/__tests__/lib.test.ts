@@ -3,6 +3,7 @@ import { slugify, toBlocks, readingMinutes, toArabicDigits, truncate } from "../
 import { safeNext } from "../safe-redirect";
 import { rateLimit } from "../ratelimit";
 import { registerSchema, commentSchema, chapterSchema, workSchema } from "../validation";
+import { isAllowedStorageImageUrl } from "../storage-url";
 
 describe("text", () => {
   it("slugifies latin and returns empty for pure Arabic", () => {
@@ -77,6 +78,19 @@ describe("validation", () => {
     expect(workSchema.safeParse({ ...base, coverUrl: "javascript:alert(1)" }).success).toBe(false);
     expect(workSchema.safeParse({ ...base, slug: "Bad Slug" }).success).toBe(false);
     expect(workSchema.safeParse({ ...base, coverUrl: "https://x.test/a.png" }).success).toBe(true);
+  });
+});
+
+describe("Supabase image URLs", () => {
+  const base = "https://project-id.supabase.co";
+  it("allows public images only from the configured project and selected bucket", () => {
+    expect(isAllowedStorageImageUrl(`${base}/storage/v1/object/public/covers/book.webp`, ["covers"], base)).toBe(true);
+    expect(isAllowedStorageImageUrl(`${base}/storage/v1/object/public/media/chapter.webp`, ["media"], base)).toBe(true);
+  });
+  it("rejects other hosts, buckets, and query-string URLs", () => {
+    expect(isAllowedStorageImageUrl("https://other.supabase.co/storage/v1/object/public/covers/book.webp", ["covers"], base)).toBe(false);
+    expect(isAllowedStorageImageUrl(`${base}/storage/v1/object/public/avatars/photo.webp`, ["covers"], base)).toBe(false);
+    expect(isAllowedStorageImageUrl(`${base}/storage/v1/object/public/covers/book.webp?token=x`, ["covers"], base)).toBe(false);
   });
 });
 

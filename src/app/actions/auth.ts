@@ -23,7 +23,8 @@ export async function registerAction(_: ActionState, fd: FormData): Promise<Acti
   const username = parsed.data.username.toLowerCase();
 
   const supabase = await createClient();
-  const { data: taken } = await supabase.from("profiles").select("id").eq("username", username).maybeSingle();
+  const { data: taken, error: profileError } = await supabase.from("profiles").select("id").eq("username", username).maybeSingle();
+  if (profileError) return { error: "تعذّر التحقق من اسم المستخدم. حاول مرة أخرى." };
   if (taken) return { fields: { username: "اسم المستخدم مستعمل، اختر اسمًا آخر" } };
 
   const { error } = await supabase.auth.signUp({
@@ -56,7 +57,8 @@ export async function loginAction(_: ActionState, fd: FormData): Promise<ActionS
 
 export async function logoutAction() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut();
+  if (error) throw new Error("تعذّر إنهاء الجلسة. حاول مرة أخرى.");
   redirect("/");
 }
 
@@ -66,7 +68,8 @@ export async function forgotAction(_: ActionState, fd: FormData): Promise<Action
   const parsed = forgotSchema.safeParse({ email: text(fd, "email") });
   if (!parsed.success) return { fields: fieldErrors(parsed.error) };
   const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(parsed.data.email, { redirectTo: `${siteUrl()}/auth/callback?next=/auth/reset` });
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, { redirectTo: `${siteUrl()}/auth/callback?next=/auth/reset` });
+  if (error) return { error: "تعذّر إرسال طلب الاستعادة الآن. حاول لاحقًا." };
   return { ok: "إن كان البريد مسجّلًا لدينا فقد أرسلنا إليه رابط استعادة كلمة المرور." };
 }
 
@@ -74,7 +77,8 @@ export async function resetPasswordAction(_: ActionState, fd: FormData): Promise
   const parsed = resetSchema.safeParse({ password: text(fd, "password") });
   if (!parsed.success) return { fields: fieldErrors(parsed.error) };
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
+  const { data, error: sessionError } = await supabase.auth.getUser();
+  if (sessionError) return { error: "تعذّر التحقق من رابط الاستعادة. اطلب رابطًا جديدًا." };
   if (!data.user) return { error: "انتهت صلاحية الرابط. اطلب رابطًا جديدًا." };
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
   if (error) return { error: "تعذّر تغيير كلمة المرور. جرّب كلمة أخرى." };
@@ -85,15 +89,13 @@ export async function resetPasswordAction(_: ActionState, fd: FormData): Promise
 export async function deleteAccountAction(_: ActionState, fd: FormData): Promise<ActionState> {
   if (text(fd, "confirm").trim() !== "حذف") return { error: "اكتب كلمة «حذف» للتأكيد." };
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
+  const { data, error: sessionError } = await supabase.auth.getUser();
+  if (sessionError) return { error: "تعذّر التحقق من جلسة الدخول." };
   if (!data.user) return { error: "يلزم تسجيل الدخول." };
   if (!rateLimit(`delete:${data.user.id}`, 3, 60 * 60_000).ok) return { error: "محاولات كثيرة." };
-  try {
-    const { error } = await createServiceClient().auth.admin.deleteUser(data.user.id);
-    if (error) return { error: "تعذّر حذف الحساب. تواصل مع الكاتب." };
-  } catch {
-    return { error: "خدمة حذف الحساب غير مهيأة على الخادم." };
-  }
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return { error: "خدمة حذف الحساب غير مهيأة على الخادم." };
+  const { error } = await createServiceClient().auth.admin.deleteUser(data.user.id);
+  if (error) return { error: "تعذّر حذف الحساب. تواصل مع الكاتب." };
   await supabase.auth.signOut();
   redirect("/?notice=account-deleted");
 }

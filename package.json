@@ -2,6 +2,10 @@
   "name": "anas-ajlab-platform",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "npm@11.21.3",
+  "engines": {
+    "node": "26.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -9,7 +13,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:db": "bash supabase/tests/run.sh"
+    "test:db": "bash supabase/tests/run.sh",
+    "test:db:wsl": "powershell -NoProfile -ExecutionPolicy Bypass -File supabase/tests/run-wsl.ps1"
   },
   "dependencies": {
     "@fontsource/amiri": "^5.3.1",

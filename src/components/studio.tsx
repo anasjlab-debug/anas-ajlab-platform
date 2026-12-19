@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element -- previews of author-chosen https images from any host */
+/* eslint-disable @next/next/no-img-element -- direct previews of Supabase Storage uploads */
 "use client";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
@@ -24,16 +24,26 @@ export function StudioForm({ action, children, submit = "حفظ", className = "s
 }
 
 /** Destructive actions always ask first. */
-export function ConfirmForm({ action, label, message, className = "btn btn-danger btn-sm" }: { action: () => Promise<void>; label: string; message: string; className?: string }) {
+export function ConfirmForm({ action, label, message, className = "btn btn-danger btn-sm" }: { action: () => Promise<ActionState>; label: string; message: string; className?: string }) {
+  const [state, formAction, pending] = useActionState(async () => action(), null);
   return (
-    <form action={action} onSubmit={(e) => { if (!window.confirm(message)) e.preventDefault(); }}>
-      <button className={className} type="submit">{label}</button>
+    <form action={formAction} onSubmit={(e) => { if (!window.confirm(message)) e.preventDefault(); }}>
+      {state?.error && <p role="alert" className="text-danger text-xs">{state.error}</p>}
+      {state?.ok && <p role="status" className="text-ok text-xs">{state.ok}</p>}
+      <button className={className} type="submit" disabled={pending}>{pending ? "جارٍ التنفيذ…" : label}</button>
     </form>
   );
 }
 
-export function QuickForm({ action, label, className = "btn btn-ghost btn-sm" }: { action: () => Promise<void>; label: string; className?: string }) {
-  return <form action={action}><button className={className} type="submit">{label}</button></form>;
+export function QuickForm({ action, label, className = "btn btn-ghost btn-sm" }: { action: () => Promise<ActionState>; label: string; className?: string }) {
+  const [state, formAction, pending] = useActionState(async () => action(), null);
+  return (
+    <form action={formAction}>
+      {state?.error && <p role="alert" className="text-danger text-xs">{state.error}</p>}
+      {state?.ok && <p role="status" className="text-ok text-xs">{state.ok}</p>}
+      <button className={className} type="submit" disabled={pending}>{pending ? "جارٍ التنفيذ…" : label}</button>
+    </form>
+  );
 }
 
 export function Input({ name, label, defaultValue, type = "text", required, dir, hint, placeholder }: { name: string; label: string; defaultValue?: string | number | null; type?: string; required?: boolean; dir?: "ltr" | "rtl"; hint?: string; placeholder?: string }) {

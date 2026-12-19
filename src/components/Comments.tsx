@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Star } from "lucide-react";
 import type { CommentRow } from "@/lib/data";
-import { formatDate } from "@/lib/text";
+import { formatDate, toArabicDigits } from "@/lib/text";
 import { CommentForm, ReactionBar, ReplyBox, ReportButton, SpoilerText } from "@/components/community";
 
-export function Comments({ comments, reactions, mine, workId, chapterId, path, viewerId }: {
+export function Comments({ comments, reactions, mine, workId, chapterId, path, viewerId, page, pageCount, total }: {
   comments: CommentRow[]; reactions: Record<string, Record<string, number>>; mine: Record<string, string>;
-  workId: string; chapterId?: string; path: string; viewerId: string | null;
+  workId: string; chapterId?: string; path: string; viewerId: string | null; page: number; pageCount: number; total: number;
 }) {
   const loggedIn = !!viewerId;
   const roots = comments.filter((c) => !c.parent_id).sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
@@ -38,12 +38,19 @@ export function Comments({ comments, reactions, mine, workId, chapterId, path, v
 
   return (
     <section aria-labelledby="comments-h" className="mt-14">
-      <h2 id="comments-h" className="font-title text-3xl text-gold mb-4">النقاش ({roots.length + comments.filter((c) => c.parent_id).length})</h2>
+      <h2 id="comments-h" className="font-title text-3xl text-gold mb-4">النقاش ({toArabicDigits(total)})</h2>
       <CommentForm workId={workId} chapterId={chapterId} path={path} loggedIn={loggedIn} />
       {comments.length === 0 ? <p className="text-muted mt-6">لا تعليقات بعد. كن أول من يفتح النقاش.</p> : (
         <ul className="divide-y divide-line mt-4">
           {roots.map((c) => (<li key={c.id}><Item c={c} />{replies(c.id).map((r) => <Item key={r.id} c={r} nested />)}</li>))}
         </ul>
+      )}
+      {pageCount > 1 && (
+        <nav aria-label="صفحات التعليقات" className="mt-5 flex items-center justify-between gap-4">
+          {page > 1 ? <Link className="btn btn-sm" href={`${path}?commentsPage=${page - 1}#comments-h`}>الأحدث</Link> : <span />}
+          <span className="text-sm text-muted">صفحة {toArabicDigits(page)} من {toArabicDigits(pageCount)}</span>
+          {page < pageCount ? <Link className="btn btn-sm" href={`${path}?commentsPage=${page + 1}#comments-h`}>الأقدم</Link> : <span />}
+        </nav>
       )}
     </section>
   );

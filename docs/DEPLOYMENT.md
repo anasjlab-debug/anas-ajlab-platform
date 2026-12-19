@@ -10,39 +10,90 @@ You need accounts only you can create: **Supabase**, a **host** (Vercel is docum
 5. **Email templates:** the confirmation and recovery links must point to `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=email` (signup) and `...&type=recovery&next=/auth/reset` (reset). Edit the templates accordingly (Arabic text recommended).
 
 ## 2. Database
-Run the four files in `supabase/migrations/` **in order** (SQL Editor, or `supabase db push` with the CLI): `0001_schema`, `0002_functions_triggers`, `0003_rls_storage`, `0004_admin_functions`.
-- If `0002` prints "pg_cron not available": enable the extension in *Database → Extensions*, then run
+For a new project, run the migration files in `supabase/migrations/` **in order** (SQL Editor, or `supabase db push` with the CLI): `0001_schema`, `0002_functions_triggers`, `0003_rls_storage`, `0004_admin_functions`, then `0005_launch_hardening`.
+- For an existing project, do not reset or replay the earlier migrations. Apply only the new forward migration through the project's normal migration process, after reviewing it and taking the project's normal backup.
+- If `0002` reports "pg_cron not available" or "pg_cron setup skipped": verify the extension and job in the production project; enable the extension in *Database → Extensions* if supported, then run
   `select cron.schedule('publish-due-chapters', '* * * * *', 'select public.publish_due_chapters()');`
 - Storage buckets (`covers`, `media`, `audio`, `avatars`) are created by `0003`.
 
-## 3. First administrator
-1. Open the site, register the owner account, confirm the e-mail.
-2. In the SQL Editor run (replace the address):
+## 3. First administrator (manual, owner-controlled)
+Public registration never grants an administrator role. Create and confirm the owner's account through the normal signup flow first. Then, as the project owner using the Supabase SQL Editor:
+
+1. Look up the exact account and verify that the email and identity are yours; confirm that `email_confirmed_at` is not null:
    ```sql
-   insert into public.admin_users (user_id) select id from auth.users where email = 'OWNER@EXAMPLE.COM';
+   select id, email, email_confirmed_at
+     from auth.users
+    where lower(email) = lower('<the exact email you verified>');
    ```
-3. Sign in again; the **الاستوديو** link appears. Nobody can grant themselves this role through the website.
-4. In the Studio: *الكاتب والإعدادات* → write the biography, the **Arabic spelling of the name**, contact e-mail and social links.
+2. Record the single matching UUID. Check that the corresponding public profile is the expected account:
+   ```sql
+   select u.id, u.email, u.email_confirmed_at, p.username, p.display_name
+     from auth.users as u
+     join public.profiles as p on p.id = u.id
+    where u.id = '<the UUID you verified>'::uuid;
+   ```
+3. Only after verifying those results, manually assign the role. Replace both placeholders with the values you personally verified:
+   ```sql
+   do $$
+   declare
+     verified_user_id uuid := '<the UUID you verified>'::uuid;
+     verified_email text := '<the exact email you verified>';
+   begin
+     if not exists (
+       select 1 from auth.users
+        where id = verified_user_id
+          and lower(email) = lower(verified_email)
+          and email_confirmed_at is not null
+     ) then
+       raise exception 'The verified account was not found or its email is unconfirmed';
+     end if;
+     insert into public.admin_users (user_id)
+     values (verified_user_id)
+     on conflict (user_id) do nothing;
+   end $$;
+   ```
+4. Verify the inserted role by joining `admin_users` back to `auth.users` and `profiles`. Sign in with that account and confirm `/studio` is available. Keep the SQL Editor and database owner credentials private. To revoke access, delete only the verified user's row from `public.admin_users`.
 
-## 4. Hosting (Vercel example)
-1. Import the repository. Framework: Next.js. Node 22.
-2. Environment variables: everything in `.env.example` (`SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET` are server-only).
-3. `vercel.json` registers a **daily** fallback cron (Hobby plans only allow daily). It is only a fallback: the database already publishes on the minute via pg_cron and shows due chapters immediately. If you can't use pg_cron, point a free external pinger (e.g. every minute) at `GET https://YOUR-DOMAIN/api/cron/publish` with header `Authorization: Bearer <CRON_SECRET>`.
-4. Add your domain, then check `/robots.txt`, `/sitemap.xml` and `/manifest.webmanifest`.
+Never paste an unverified email/UUID into the role table, and never add role assignment to signup, a client action, or a public API.
 
-## 5. Pre-launch checklist
-- [ ] `npm run build` passes; `npm test` passes.
-- [ ] Re-run `supabase/tests/10_security_tests.sql` on a **throw-away** Supabase project (skip `00_supabase_shim.sql`; never run on production — it creates test users).
-- [ ] Register a reader, confirm e-mail, comment → appears as "pending" → approve in Studio → reader gets the bell notification.
-- [ ] Schedule a chapter 2 minutes ahead; confirm it appears by itself and followers are notified.
-- [ ] Delete a test account from *حسابي*; confirm it disappears.
-- [ ] Upload a cover in *الوسائط*; confirm the file is public and SVG/oversize files are refused.
-- [ ] Open the site on a phone; check Arabic typography, the reader controls, and installing as an app.
+## 4. Production environment and secrets
+Configure the names listed in `.env.example` in the host's environment settings; use the actual values from the correct Supabase project and hosting account. Do not copy secrets into source control or expose server-only values through `NEXT_PUBLIC_*`.
 
-## 6. Free-tier realities (verify current numbers on the providers' pricing pages)
-- Supabase free projects have database/storage/egress caps and may be **paused after a period of inactivity**; plan a periodic visit or upgrade if the audience grows. Nothing here is guaranteed free forever.
-- Hosting free plans often restrict commercial use and cron frequency. This platform has no ads or payments, but read your host's terms.
-- Media is the first limit you'll meet: compress covers (the Studio caps images at 5 MB, audio at 15 MB).
+- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, and `NEXT_PUBLIC_SITE_TIMEZONE` are used by the app. The configured Supabase URL must be available at build time because it defines the exact Storage image host allowed by Next.js.
+- `SUPABASE_SERVICE_ROLE_KEY` is server-only and grants elevated access. The app uses it for the documented account deletion, audited email reveal, and cron fallback flows only. Never put it in a browser bundle or expose it in logs.
+- `CRON_SECRET` must be a strong, independently generated secret and be present in the server environment. A request to `/api/cron/publish` must send `Authorization: Bearer <the configured secret>`. Do not test this endpoint with the service-role key.
+- Use separate, least-privileged project credentials for local, test, preview, and production environments. Confirm the production URL and callback redirects before enabling public signup.
 
-## 7. Time zone
-Morocco has been on permanent GMT (UTC+0) since 20 Sep 2026. The Studio converts the date you type using the tz database and shows the resulting **UTC instant**; check it when scheduling. If the host's Node has an outdated tz database the conversion could be off by the changed offset — keep Node current.
+## 5. Authentication, e-mail, and Storage checks
+- In Supabase Auth, set the production Site URL and allow only the production callback URL plus the exact local callback URL needed by developers. Remove preview or temporary redirect URLs that are no longer required.
+- Keep email confirmation enabled. Check the signup and recovery templates point to the app's `/auth/callback` flow and test both links using a real mailbox on the production SMTP configuration.
+- Configure and verify a production SMTP provider (sender domain, DNS, delivery, bounce handling, quotas, and rate limits). The built-in Supabase mailer is for testing and is not a launch-ready delivery guarantee.
+- Verify the public-read/private-write behavior of `covers` and `media`, reader-owned paths in `avatars`, and the intended access rules for `audio`. Check file-size and MIME restrictions against actual uploads; SVG is intentionally not accepted.
+- Confirm each displayed image URL is a public object in the configured project and expected bucket. The admin forms reject arbitrary external image hosts; invalid legacy URLs render as a typographic cover or are omitted.
+
+## 6. Scheduled publishing and rate-limit limits
+`publish_due_chapters()` compares stored `timestamptz` values with database `now()`; the Studio converts the configured `NEXT_PUBLIC_SITE_TIMEZONE` wall time to UTC before saving. Review the scheduled time shown in Studio before saving.
+
+- Prefer a working Supabase `pg_cron` schedule for minute-level publishing. Verify both the extension and the installed job in the production database:
+  ```sql
+  select extname from pg_extension where extname = 'pg_cron';
+  select jobname, schedule, command, active from cron.job where jobname = 'publish-due-chapters';
+  ```
+  Confirm that the job is active and that `public.publish_due_chapters()` is succeeding in the provider's job-run history. If the project does not support `pg_cron`, do not assume the migration's best-effort setup installed it.
+- The repository's current `vercel.json` schedule is daily at 03:00. This can be a fallback invocation, but it does **not** provide minute-level publication timing. If `pg_cron` is unavailable and on-time publication is required, configure a scheduler supported by the selected hosting plan to call `/api/cron/publish` at the required frequency with the bearer secret. Verify the provider's frequency limits and secret-header behavior; do not assume a Vercel or Supabase plan supports a particular schedule.
+- Check the endpoint's protected response using the real scheduler configuration, and check a scheduled chapter and its follower notification in an isolated staging project. Never paste the secret into a URL, repository, or report.
+- `src/lib/ratelimit.ts` keeps buckets in process memory. Limits are per running instance, not shared across serverless instances or regions. It caps the number of unique active buckets and temporarily rejects new keys when full. This bounds memory but is not a distributed limiter; do not treat it as protection against coordinated multi-instance traffic. A shared limiter would require a separately approved service/configuration.
+
+## 7. Pre-launch checklist
+- [ ] Production environment variables are set in the host; production build uses the intended Supabase URL.
+- [ ] Reviewed and applied migrations in order; verified RLS, `upcoming_chapters`, poll visibility, and the first administrator in the production project.
+- [ ] Confirmed the administrator identity, confirmed-email status, Studio access, and ability to revoke the role.
+- [ ] Signup confirmation, login/logout, password recovery, redirects, SMTP delivery, and session expiry tested with real staging accounts.
+- [ ] Storage uploads and reads checked for administrator, reader-owned avatar, and anonymous visitor; no service-role key reaches the client.
+- [ ] `pg_cron` job or an approved authenticated scheduler is active and its execution and notifications have been observed. The repository's daily Vercel schedule alone is not sufficient for minute-level timing.
+- [ ] Tested public reading, comments, moderation, notifications, polls, and scheduled publishing with staging accounts for anonymous, reader, and admin roles.
+- [ ] Checked mobile/tablet/desktop layouts, Arabic RTL, keyboard access, error states, PWA behavior, legal pages, and production domain redirects.
+- [ ] Confirmed backups, monitoring/log access, incident contacts, privacy/legal content, and rollback procedure with the project owner.
+
+The database test runner is destructive by design: `npm run test:db` and `npm run test:db:wsl` recreate a database named `aj_test`. Run it only against a disposable, isolated PostgreSQL 16 test environment after checking the target connection.
+Never point it at production or a database containing user data.

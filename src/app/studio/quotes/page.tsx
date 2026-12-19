@@ -5,10 +5,12 @@ import { EmptyState } from "@/components/WorkCard";
 
 export default async function QuotesPage() {
   const supabase = await createClient();
-  const [{ data: quotes }, { data: works }] = await Promise.all([
+  const [quotesResult, worksResult] = await Promise.all([
     supabase.from("quotes").select("id, text, show_on, source_note, works(title)").order("created_at", { ascending: false }),
     supabase.from("works").select("id, title").order("title"),
   ]);
+  if (quotesResult.error || worksResult.error) throw new Error("تعذّر تحميل الاقتباسات.");
+  const quotes = quotesResult.data, works = worksResult.data;
   return (
     <div className="space-y-10">
       <h1 className="font-title text-4xl text-gold">الاقتباسات</h1>

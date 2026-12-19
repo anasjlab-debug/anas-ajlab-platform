@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { removeBookmark } from "@/app/actions/reader";
-import { DeleteAccountForm, PrefsForm, ProfileForm } from "./forms";
+import { DeleteAccountForm, PrefsForm, ProfileForm, RemoveBookmarkForm } from "./forms";
 import { EmptyState } from "@/components/WorkCard";
 import { formatDate, toArabicDigits } from "@/lib/text";
 
@@ -13,15 +12,21 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const viewer = await requireUser("/account");
   const { notice } = await searchParams;
   const supabase = await createClient();
-  const [{ data: profile }, { data: priv }, { data: badges }, { data: favs }, { data: progress }, { data: marks }, { data: email }] = await Promise.all([
+  const [profileResult, privateResult, badgesResult, favoritesResult, progressResult, bookmarksResult, authResult] = await Promise.all([
     supabase.from("profiles").select("username, display_name, bio").eq("id", viewer.id).single(),
     supabase.from("profile_private").select("real_name, notification_prefs").eq("user_id", viewer.id).single(),
     supabase.from("user_badges").select("awarded_at, badges(name_ar, description_ar)").eq("user_id", viewer.id).order("awarded_at"),
     supabase.from("favorites").select("works(slug, title)").eq("user_id", viewer.id),
     supabase.from("reading_progress").select("progress, completed, updated_at, chapters(number, title), works(slug, title)").eq("user_id", viewer.id).order("updated_at", { ascending: false }).limit(8),
     supabase.from("bookmarks").select("id, position, created_at, chapters(number, title, works(slug, title))").eq("user_id", viewer.id).order("created_at", { ascending: false }).limit(20),
-    supabase.auth.getUser().then((r) => ({ data: r.data.user?.email ?? null })),
+    supabase.auth.getUser(),
   ]);
+  if ([profileResult, privateResult, badgesResult, favoritesResult, progressResult, bookmarksResult].some((result) => result.error) || authResult.error) {
+    throw new Error("تعذّر تحميل بيانات الحساب. حاول مرة أخرى.");
+  }
+  const profile = profileResult.data, priv = privateResult.data, badges = badgesResult.data;
+  const favs = favoritesResult.data, progress = progressResult.data, marks = bookmarksResult.data;
+  const email = authResult.data.user?.email ?? null;
   const prefs = (priv?.notification_prefs ?? {}) as Record<string, boolean>;
   type Rel<T> = T | null;
   return (
@@ -49,7 +54,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <section><h2 className="font-title text-2xl mb-3">علاماتي</h2>
         {!marks?.length ? <p className="text-muted text-sm">لا علامات محفوظة.</p> : (<ul className="space-y-2 text-sm">{marks.map((m) => { const c = m.chapters as unknown as Rel<{ number: number; title: string; works: { slug: string; title: string } }>; return c && (
           <li key={m.id} className="flex items-center justify-between gap-2"><Link className="hover:text-gold" href={`/works/${c.works.slug}/chapters/${c.number}`}>{c.works.title} — {c.title} ({toArabicDigits(Math.round(Number(m.position) * 100))}٪)</Link>
-            <form action={removeBookmark.bind(null, m.id)}><button className="btn btn-ghost btn-sm">حذف</button></form></li>); })}</ul>)}</section>
+            <RemoveBookmarkForm id={m.id} /></li>); })}</ul>)}</section>
 
       <section className="lg:col-span-2 panel border-danger"><h2 className="font-title text-2xl text-danger mb-2">حذف الحساب</h2>
         <p className="text-sm text-muted mb-4">يُحذف حسابك وبياناتك الخاصة نهائيًا. تعليقاتك التي تلقّت ردودًا تبقى مجهولة الاسم بنص محذوف ليبقى النقاش مفهومًا؛ والباقي يُمحى. لا يمكن التراجع.</p>

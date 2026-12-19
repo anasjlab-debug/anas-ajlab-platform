@@ -10,6 +10,18 @@ import { clientKey } from "@/lib/request";
 export const runtime = "nodejs";
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+const quoteCardFontsPromise = Promise.all([
+  readFile(path.join(process.cwd(), "assets/fonts/markazi-text-arabic-400-normal.woff")),
+  readFile(path.join(process.cwd(), "assets/fonts/markazi-text-arabic-700-normal.woff")),
+  readFile(path.join(process.cwd(), "assets/fonts/markazi-text-latin-400-normal.woff")),
+  readFile(path.join(process.cwd(), "assets/fonts/markazi-text-latin-700-normal.woff")),
+  readFile(path.join(process.cwd(), "assets/fonts/markazi-text-latin-ext-400-normal.woff")),
+  readFile(path.join(process.cwd(), "assets/fonts/markazi-text-latin-ext-700-normal.woff")),
+  readFile(path.join(process.cwd(), "assets/fonts/markazi-text-vietnamese-400-normal.woff")),
+  readFile(path.join(process.cwd(), "assets/fonts/markazi-text-vietnamese-700-normal.woff")),
+  readFile(path.join(process.cwd(), "assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff")),
+  readFile(path.join(process.cwd(), "assets/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff")),
+]);
 
 /**
  * The image renderer shapes Arabic letters correctly but lays words out left-to-right, so we wrap lines
@@ -37,23 +49,33 @@ export async function GET(request: NextRequest) {
   if (!/^[a-z0-9-]{2,80}$/.test(work) || !Number.isInteger(number) || quote.length < 8 || quote.length > 280) return new Response("bad request", { status: 400 });
 
   const supabase = await createClient();
-  const { data: w } = await supabase.from("works").select("id, title, accent_color").eq("slug", work).maybeSingle();
+  const { data: w, error: workError } = await supabase.from("works").select("id, title, accent_color").eq("slug", work).maybeSingle();
+  if (workError) return new Response("quote card unavailable", { status: 503 });
   if (!w) return new Response("not found", { status: 404 });
-  const { data: c } = await supabase.from("chapters").select("body, status, scheduled_at").eq("work_id", w.id).eq("number", number).maybeSingle();
+  const { data: c, error: chapterError } = await supabase.from("chapters").select("body, status, scheduled_at").eq("work_id", w.id).eq("number", number).maybeSingle();
+  if (chapterError) return new Response("quote card unavailable", { status: 503 });
   const readable = c && (c.status === "published" || c.status === "archived" || (c.status === "scheduled" && c.scheduled_at && new Date(c.scheduled_at) <= new Date()));
   if (!readable || !norm(c.body).includes(quote)) return new Response("quotation not found in this chapter", { status: 404 });
 
-  const [regular, bold] = await Promise.all([
-    readFile(path.join(process.cwd(), "assets/fonts/markazi-text-arabic-400-normal.woff")),
-    readFile(path.join(process.cwd(), "assets/fonts/markazi-text-arabic-700-normal.woff")),
-  ]);
+  const [
+    regular,
+    bold,
+    regularLatin,
+    boldLatin,
+    regularLatinExt,
+    boldLatinExt,
+    regularVietnamese,
+    boldVietnamese,
+    regularArabicFallback,
+    boldArabicFallback,
+  ] = await quoteCardFontsPromise;
   const gold = /^#[0-9a-f]{6}$/i.test(w.accent_color ?? "") ? (w.accent_color as string) : "#c5a46d";
   const size = quote.length > 160 ? 56 : quote.length > 90 ? 68 : 82;
   const lines = layoutLines(quote, size, 1000);
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 80, background: "linear-gradient(160deg,#101522,#080b12)", color: "#f2ebdd", fontFamily: "Markazi", direction: "ltr", border: `2px solid ${gold}55` }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 80, background: "linear-gradient(160deg,#101522,#080b12)", color: "#f2ebdd", fontFamily: "Markazi, Markazi Latin, IBM Plex Sans Arabic", direction: "ltr", border: `2px solid ${gold}55` }}>
         <div style={{ display: "flex", justifyContent: "flex-end" }}><div style={{ display: "flex", width: 96, height: 5, background: gold }} /></div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", fontSize: size, lineHeight: 1.6 }}>
           {lines.map((words, i) => (<div key={i} style={{ display: "flex", flexDirection: "row", justifyContent: "flex-end" }}>{words.map((w, j) => (<div key={j} style={{ display: "flex", marginLeft: size * 0.24 }}>{w}</div>))}</div>))}
@@ -64,6 +86,22 @@ export async function GET(request: NextRequest) {
         </div>
       </div>
     ),
-    { width: 1200, height: 800, fonts: [{ name: "Markazi", data: regular, weight: 400, style: "normal" }, { name: "Markazi", data: bold, weight: 700, style: "normal" }], headers: { "cache-control": "public, max-age=86400, s-maxage=86400" } },
+    {
+      width: 1200,
+      height: 800,
+      fonts: [
+        { name: "Markazi", data: regular, weight: 400, style: "normal" },
+        { name: "Markazi", data: bold, weight: 700, style: "normal" },
+        { name: "Markazi Latin", data: regularLatin, weight: 400, style: "normal" },
+        { name: "Markazi Latin", data: boldLatin, weight: 700, style: "normal" },
+        { name: "Markazi Latin", data: regularLatinExt, weight: 400, style: "normal" },
+        { name: "Markazi Latin", data: boldLatinExt, weight: 700, style: "normal" },
+        { name: "Markazi Latin", data: regularVietnamese, weight: 400, style: "normal" },
+        { name: "Markazi Latin", data: boldVietnamese, weight: 700, style: "normal" },
+        { name: "IBM Plex Sans Arabic", data: regularArabicFallback, weight: 400, style: "normal" },
+        { name: "IBM Plex Sans Arabic", data: boldArabicFallback, weight: 700, style: "normal" },
+      ],
+      headers: { "cache-control": "public, max-age=86400, s-maxage=86400" },
+    },
   );
 }

@@ -10,31 +10,36 @@ import { Comments } from "@/components/Comments";
 import { PollCard, PredictionForm, WorkActions } from "@/components/community";
 import { KIND_LABEL, siteUrl } from "@/lib/site";
 import { formatDate, toArabicDigits, toBlocks, truncate } from "@/lib/text";
+import { isAllowedStorageImageUrl } from "@/lib/storage-url";
 
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ commentsPage?: string | string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const work = await getWork((await params).slug);
   if (!work) return { title: "غير موجود", robots: { index: false } };
   const description = work.seo_description || truncate(work.summary ?? `${KIND_LABEL[work.kind]} بقلم أنس أجلاب`, 160);
+  const coverUrl = isAllowedStorageImageUrl(work.cover_url, ["covers"]) ? work.cover_url : undefined;
   return {
     title: work.seo_title || work.title, description, keywords: work.keywords,
     alternates: { canonical: `/works/${work.slug}` },
-    openGraph: { type: "book", title: work.title, description, url: `/works/${work.slug}`, images: work.cover_url ? [{ url: work.cover_url }] : undefined },
+    openGraph: { type: "book", title: work.title, description, url: `/works/${work.slug}`, images: coverUrl ? [{ url: coverUrl }] : undefined },
   };
 }
 
 const LORE_LABEL: Record<string, string> = { character: "الشخصيات", location: "الأماكن", event: "الخط الزمني", quote: "اقتباسات", illustration: "رسومات", literary_note: "ملاحظات أدبية", author_note: "كواليس الكاتب" };
 
-export default async function WorkPage({ params }: Props) {
+export default async function WorkPage({ params, searchParams }: Props) {
   const { slug } = await params;
+  const { commentsPage } = await searchParams;
+  const rawPage = Array.isArray(commentsPage) ? commentsPage[0] : commentsPage;
+  const page = rawPage && /^\d{1,5}$/.test(rawPage) ? Number(rawPage) : 1;
   const work = await getWork(slug);
   if (!work) notFound();
   const viewer = await getViewer();
   const supabase = await createClient();
 
   const [chapters, poems, lore, next, polls, predictions, discussion] = await Promise.all([
-    getChapterList(work.id), getPoems(work.id), getLore(work.id), getNextUpcoming(work.id), getPolls(work.id), getPredictions(work.id), getComments({ workId: work.id }),
+    getChapterList(work.id), getPoems(work.id), getLore(work.id), getNextUpcoming(work.id), getPolls(work.id), getPredictions(work.id), getComments({ workId: work.id }, page),
   ]);
 
   let following = false, favorite = false, maxRead = 0, resume: { number: number } | null = null;
@@ -44,6 +49,7 @@ export default async function WorkPage({ params }: Props) {
       supabase.from("favorites").select("work_id").eq("work_id", work.id).maybeSingle(),
       supabase.from("reading_progress").select("chapter_id, completed, updated_at").eq("work_id", work.id).order("updated_at", { ascending: false }),
     ]);
+    if (f.error || v.error || prog.error) throw new Error("تعذّر تحميل حالة القراءة لهذا العمل.");
     following = !!f.data; favorite = !!v.data;
     const numberById = new Map(chapters.map((c) => [c.id, c.number]));
     for (const p of prog.data ?? []) if (p.completed) maxRead = Math.max(maxRead, numberById.get(p.chapter_id) ?? 0);
@@ -55,7 +61,8 @@ export default async function WorkPage({ params }: Props) {
   const loreGroups = Object.entries(Object.groupBy(visibleLore, (l) => l.kind));
   const first = chapters[0];
   const path = `/works/${work.slug}`;
-  const jsonLd = { "@context": "https://schema.org", "@type": work.kind === "poetry" ? "Book" : "CreativeWorkSeries", name: work.title, author: { "@type": "Person", name: "Anas Ajlab" }, inLanguage: "ar", url: `${siteUrl()}${path}`, ...(work.cover_url ? { image: work.cover_url } : {}), ...(work.summary ? { description: work.summary } : {}) };
+  const coverUrl = isAllowedStorageImageUrl(work.cover_url, ["covers"]) ? work.cover_url : null;
+  const jsonLd = { "@context": "https://schema.org", "@type": work.kind === "poetry" ? "Book" : "CreativeWorkSeries", name: work.title, author: { "@type": "Person", name: "Anas Ajlab" }, inLanguage: "ar", url: `${siteUrl()}${path}`, ...(coverUrl ? { image: coverUrl } : {}), ...(work.summary ? { description: work.summary } : {}) };
 
   return (
     <div className="container-x py-12">
@@ -118,7 +125,7 @@ export default async function WorkPage({ params }: Props) {
         </section>
       )}
 
-      <Comments comments={discussion.comments} reactions={discussion.reactions} mine={discussion.mine} workId={work.id} path={path} viewerId={viewer?.id ?? null} />
+      <Comments comments={discussion.comments} reactions={discussion.reactions} mine={discussion.mine} workId={work.id} path={path} viewerId={viewer?.id ?? null} page={discussion.page} pageCount={discussion.pageCount} total={discussion.total} />
     </div>
   );
 }

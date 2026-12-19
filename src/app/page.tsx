@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CalendarClock, Quote } from "lucide-react";
-import { getAuthor, getFeaturedWork, getLatestChapters, getQuoteOfDay, getRecentWorks, getUpcoming } from "@/lib/data";
+import { getAuthor, getFeaturedWork, getLatestChapters, getQuoteOfDay, getRecentWorks, getSettings, getUpcoming } from "@/lib/data";
 import { isSupabaseConfigured } from "@/lib/env";
 import { Cover, EmptyState, WorkCard } from "@/components/WorkCard";
 import { Countdown } from "@/components/Countdown";
@@ -9,13 +9,14 @@ import { formatDate, toArabicDigits, truncate } from "@/lib/text";
 
 export default async function HomePage() {
   if (!isSupabaseConfigured()) return <SetupNotice />;
-  const [author, featured, latest, recent, quote, upcoming] = await Promise.all([
-    getAuthor(), getFeaturedWork(), getLatestChapters(5), getRecentWorks(6), getQuoteOfDay(), getUpcoming(4),
+  const [author, featured, latest, recent, quote, upcoming, settings] = await Promise.all([
+    getAuthor(), getFeaturedWork(), getLatestChapters(5), getRecentWorks(6), getQuoteOfDay(), getUpcoming(4), getSettings(),
   ]);
   const authorName = author?.name_ar || author?.name_en || "أنس أجلاب";
 
   return (
     <>
+      {settings?.announcement && <aside className="container-x pt-6" aria-live="polite"><p className="panel border-gold text-center">{settings.announcement}</p></aside>}
       <section className="container-x grid gap-10 py-16 md:py-24 md:grid-cols-[1.2fr_1fr] items-center">
         <div>
           <p className="eyebrow mb-4">دار رقمية للأدب</p>

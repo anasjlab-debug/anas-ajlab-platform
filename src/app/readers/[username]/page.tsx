@@ -7,12 +7,15 @@ type Props = { params: Promise<{ username: string }> };
 
 async function load(username: string) {
   const supabase = await createClient();
-  const { data: profile } = await supabase.from("profiles").select("id, username, display_name, bio, created_at").eq("username", decodeURIComponent(username).toLowerCase()).maybeSingle();
+  const { data: profile, error: profileError } = await supabase.from("profiles").select("id, username, display_name, bio, created_at").eq("username", decodeURIComponent(username).toLowerCase()).maybeSingle();
+  if (profileError) throw new Error("تعذّر تحميل الملف العام للقارئ.");
   if (!profile) return null;
-  const [{ data: badges }, { count }] = await Promise.all([
+  const [badgesResult, commentsResult] = await Promise.all([
     supabase.from("user_badges").select("awarded_at, badges(name_ar, description_ar)").eq("user_id", profile.id).order("awarded_at"),
     supabase.from("comments").select("id", { count: "exact", head: true }).eq("user_id", profile.id).eq("status", "approved"),
   ]);
+  if (badgesResult.error || commentsResult.error) throw new Error("تعذّر تحميل نشاط القارئ.");
+  const badges = badgesResult.data, count = commentsResult.count;
   return { profile, badges: badges ?? [], comments: count ?? 0 };
 }
 

@@ -4,7 +4,9 @@ import { Area, Input, StudioForm } from "@/components/studio";
 
 export default async function SettingsPage() {
   const supabase = await createClient();
-  const [{ data: a }, { data: s }] = await Promise.all([supabase.from("author_profile").select("*").eq("id", 1).single(), supabase.from("site_settings").select("*").eq("id", 1).single()]);
+  const [authorResult, settingsResult] = await Promise.all([supabase.from("author_profile").select("*").eq("id", 1).single(), supabase.from("site_settings").select("*").eq("id", 1).single()]);
+  if (authorResult.error || settingsResult.error) throw new Error("تعذّر تحميل إعدادات الاستوديو.");
+  const a = authorResult.data, s = settingsResult.data;
   const socials = Object.entries((a?.socials as Record<string, string>) ?? {}).map(([k, v]) => `${k}=${v}`).join("\n");
   return (
     <div className="space-y-12">

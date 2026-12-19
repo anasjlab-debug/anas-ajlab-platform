@@ -18,9 +18,26 @@ export default async function CirclePage() {
   const supabase = await createClient();
   const [settings, viewer, featuredRes, recentRes] = await Promise.all([
     getSettings(), getViewer(),
-    supabase.from("comments").select("id, body, created_at, chapter_id, work_id, is_spoiler, profiles(display_name), works(slug, title), chapters(number, title)").eq("status", "approved").eq("is_featured", true).order("created_at", { ascending: false }).limit(4),
-    supabase.from("comments").select("id, body, created_at, is_spoiler, is_author_reply, profiles(display_name), works(slug, title), chapters(number, title)").eq("status", "approved").order("created_at", { ascending: false }).limit(12),
+    supabase.from("comments").select("id, body, created_at, chapter_id, work_id, is_spoiler, profiles!comments_user_id_fkey(display_name), works(slug, title), chapters(number, title)").eq("status", "approved").eq("is_featured", true).order("created_at", { ascending: false }).limit(4),
+    supabase.from("comments").select("id, body, created_at, is_spoiler, is_author_reply, profiles!comments_user_id_fkey(display_name), works(slug, title), chapters(number, title)").eq("status", "approved").order("created_at", { ascending: false }).limit(12),
   ]);
+  if (featuredRes.error) {
+    console.error("Circle query failed: featuredRes", {
+      message: featuredRes.error.message,
+      code: featuredRes.error.code,
+      details: featuredRes.error.details,
+      hint: featuredRes.error.hint,
+    });
+  }
+  if (recentRes.error) {
+    console.error("Circle query failed: recentRes", {
+      message: recentRes.error.message,
+      code: recentRes.error.code,
+      details: recentRes.error.details,
+      hint: recentRes.error.hint,
+    });
+  }
+  if (featuredRes.error || recentRes.error) throw new Error("تعذّر تحميل نقاشات حلقة القرّاء.");
   type Row = { id: string; body: string; created_at: string; is_spoiler: boolean; profiles: { display_name: string } | null; works: { slug: string; title: string } | null; chapters: { number: number; title: string } | null };
   const featured = (featuredRes.data ?? []) as unknown as Row[]; const recent = (recentRes.data ?? []) as unknown as Row[];
   const link = (c: Row) => c.works ? `/works/${c.works.slug}${c.chapters ? `/chapters/${c.chapters.number}` : ""}#comment-${c.id}` : "#";

@@ -20,11 +20,10 @@ function authorised(request: NextRequest): boolean {
  */
 export async function GET(request: NextRequest) {
   if (!authorised(request)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  try {
-    const { data, error } = await createServiceClient().rpc("publish_due_chapters");
-    if (error) return NextResponse.json({ error: "publish failed" }, { status: 500 });
-    return NextResponse.json({ published: data });
-  } catch {
-    return NextResponse.json({ error: "service role key not configured" }, { status: 500 });
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return NextResponse.json({ error: "publisher is not configured" }, { status: 500 });
   }
+  const { data, error } = await createServiceClient().rpc("publish_due_chapters");
+  if (error) return NextResponse.json({ error: "publish failed" }, { status: 500 });
+  return NextResponse.json({ published: data });
 }

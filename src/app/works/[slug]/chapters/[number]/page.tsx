@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element -- previews of author-chosen https images from any host */
+/* eslint-disable @next/next/no-img-element -- direct display of configured Storage images */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,8 +11,9 @@ import { PollCard } from "@/components/community";
 import { Countdown } from "@/components/Countdown";
 import { formatDate, toArabicDigits, toBlocks, truncate } from "@/lib/text";
 import { siteUrl } from "@/lib/site";
+import { isAllowedStorageImageUrl } from "@/lib/storage-url";
 
-type Props = { params: Promise<{ slug: string; number: string }> };
+type Props = { params: Promise<{ slug: string; number: string }>; searchParams: Promise<{ commentsPage?: string | string[] }> };
 const parseNumber = (n: string) => (/^\d{1,5}$/.test(n) ? Number(n) : NaN);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -24,11 +25,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = truncate(ch.teaser || ch.body, 160);
   const title = `${ch.title} — ${work.title}`;
   return { title, description, alternates: { canonical: `/works/${slug}/chapters/${n}` },
-    openGraph: { type: "article", title, description, publishedTime: ch.published_at ?? undefined, images: ch.atmosphere_url ? [{ url: ch.atmosphere_url }] : work.cover_url ? [{ url: work.cover_url }] : undefined } };
+    openGraph: { type: "article", title, description, publishedTime: ch.published_at ?? undefined, images: isAllowedStorageImageUrl(ch.atmosphere_url, ["media"]) ? [{ url: ch.atmosphere_url! }] : isAllowedStorageImageUrl(work.cover_url, ["covers"]) ? [{ url: work.cover_url! }] : undefined } };
 }
 
-export default async function ChapterPage({ params }: Props) {
+export default async function ChapterPage({ params, searchParams }: Props) {
   const { slug, number } = await params;
+  const { commentsPage } = await searchParams;
+  const rawPage = Array.isArray(commentsPage) ? commentsPage[0] : commentsPage;
+  const page = rawPage && /^\d{1,5}$/.test(rawPage) ? Number(rawPage) : 1;
   const n = parseNumber(number);
   const work = await getWork(slug);
   if (!work || Number.isNaN(n)) notFound();
@@ -37,7 +41,8 @@ export default async function ChapterPage({ params }: Props) {
   if (!chapter) {
     // Not readable: show the public teaser + countdown if this installment is scheduled, otherwise 404.
     const supabase = await createClient();
-    const { data: up } = await supabase.from("upcoming_chapters").select("number, teaser, scheduled_at").eq("work_id", work.id).eq("number", n).maybeSingle();
+    const { data: up, error } = await supabase.from("upcoming_chapters").select("number, teaser, scheduled_at").eq("work_id", work.id).eq("number", n).maybeSingle();
+    if (error) throw new Error("تعذّر تحميل موعد الفصل.");
     if (!up) notFound();
     return (
       <div className="narrow-x py-24 text-center">
@@ -53,14 +58,20 @@ export default async function ChapterPage({ params }: Props) {
   const viewer = await getViewer();
   const supabase = await createClient();
   const [list, stats, discussion, polls] = await Promise.all([
-    getChapterList(work.id), getChapterStats(chapter.id), getComments({ chapterId: chapter.id }), getPolls(work.id, chapter.id),
+    getChapterList(work.id), getChapterStats(chapter.id), getComments({ chapterId: chapter.id }, page), getPolls(work.id, chapter.id),
   ]);
   const idx = list.findIndex((c) => c.number === chapter.number);
   const prev = idx > 0 ? list[idx - 1] : null; const nextCh = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
-  const { data: up } = nextCh ? { data: null } : await supabase.from("upcoming_chapters").select("number, teaser, scheduled_at").eq("work_id", work.id).order("scheduled_at").limit(1).maybeSingle();
+  const upcomingResult = nextCh ? { data: null, error: null } : await supabase.from("upcoming_chapters").select("number, teaser, scheduled_at").eq("work_id", work.id).order("scheduled_at").limit(1).maybeSingle();
+  if (upcomingResult.error) throw new Error("تعذّر تحميل موعد الفصل القادم.");
+  const up = upcomingResult.data;
 
   let serverProgress = 0;
-  if (viewer) { const { data } = await supabase.from("reading_progress").select("progress").eq("chapter_id", chapter.id).maybeSingle(); serverProgress = Number(data?.progress ?? 0); }
+  if (viewer) {
+    const { data, error } = await supabase.from("reading_progress").select("progress").eq("chapter_id", chapter.id).maybeSingle();
+    if (error) throw new Error("تعذّر تحميل تقدّم القراءة.");
+    serverProgress = Number(data?.progress ?? 0);
+  }
 
   const blocks = toBlocks(chapter.body);
   const path = `/works/${slug}/chapters/${chapter.number}`;
@@ -75,7 +86,7 @@ export default async function ChapterPage({ params }: Props) {
           <Link href={`/works/${slug}`} className="eyebrow">{work.title}</Link>
           <p className="text-[var(--r-muted)] mt-2">الفصل {toArabicDigits(chapter.number)} · {toArabicDigits(chapter.reading_minutes)} دقائق قراءة</p>
           <h1 className="font-title text-4xl md:text-5xl mt-2">{chapter.title}</h1>
-          {chapter.atmosphere_url && (<img src={chapter.atmosphere_url} alt="" loading="lazy" className="mx-auto mt-6 max-h-72 w-full object-cover opacity-90" />)}
+          {isAllowedStorageImageUrl(chapter.atmosphere_url, ["media"]) && (<img src={chapter.atmosphere_url!} alt="" loading="lazy" className="mx-auto mt-6 max-h-72 w-full object-cover opacity-90" />)}
         </header>
         <div className="prose-ar">{blocks.map((b, i) => b.type === "p" ? <p key={i} className="whitespace-pre-line">{b.text}</p> : <div key={i} className="scene-break" aria-hidden>* * *</div>)}</div>
         {chapter.author_note && <aside className="mt-12 border-t border-[var(--r-line)] pt-6 text-[var(--r-muted)]"><p className="eyebrow mb-1">كلمة الكاتب</p><p className="font-read whitespace-pre-line">{chapter.author_note}</p></aside>}
@@ -96,7 +107,7 @@ export default async function ChapterPage({ params }: Props) {
           </dl>
         )}
         {polls.length > 0 && <div className="mt-10 grid gap-4 text-ivory">{polls.map((p) => <PollCard key={p.id} poll={p} path={path} loggedIn={!!viewer} />)}</div>}
-        <div className="text-ivory"><Comments comments={discussion.comments} reactions={discussion.reactions} mine={discussion.mine} workId={work.id} chapterId={chapter.id} path={path} viewerId={viewer?.id ?? null} /></div>
+        <div className="text-ivory"><Comments comments={discussion.comments} reactions={discussion.reactions} mine={discussion.mine} workId={work.id} chapterId={chapter.id} path={path} viewerId={viewer?.id ?? null} page={discussion.page} pageCount={discussion.pageCount} total={discussion.total} /></div>
       </ReaderShell>
     </>
   );

@@ -7,7 +7,8 @@ const STATUS: Record<string, string> = { draft: "مسودة", published: "منش
 
 export default async function StudioWorks() {
   const supabase = await createClient();
-  const { data } = await supabase.from("works").select("id, title, slug, kind, status, is_featured, updated_at").order("updated_at", { ascending: false });
+  const { data, error } = await supabase.from("works").select("id, title, slug, kind, status, is_featured, updated_at").order("updated_at", { ascending: false });
+  if (error) throw new Error("تعذّر تحميل الأعمال في الاستوديو.");
   return (
     <div>
       <div className="flex items-center justify-between mb-6"><h1 className="font-title text-4xl text-gold">الأعمال</h1><Link href="/studio/works/new" className="btn btn-solid">عمل جديد</Link></div>

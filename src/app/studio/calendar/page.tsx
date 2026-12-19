@@ -8,10 +8,12 @@ import { Countdown } from "@/components/Countdown";
 
 export default async function CalendarPage() {
   const supabase = await createClient();
-  const [{ data: scheduled }, { data: recent }] = await Promise.all([
+  const [scheduledResult, recentResult] = await Promise.all([
     supabase.from("chapters").select("id, number, title, scheduled_at, work_id, works(title)").eq("status", "scheduled").order("scheduled_at"),
     supabase.from("chapters").select("id, number, title, published_at, work_id, works(title)").eq("status", "published").order("published_at", { ascending: false }).limit(10),
   ]);
+  if (scheduledResult.error || recentResult.error) throw new Error("تعذّر تحميل تقويم النشر.");
+  const scheduled = scheduledResult.data, recent = recentResult.data;
   type Row = { id: string; number: number; title: string; scheduled_at?: string; published_at?: string; work_id: string; works: { title: string } | null };
   const row = (c: Row, at: string | undefined) => (<li key={c.id} className="panel flex flex-wrap items-center justify-between gap-2">
     <Link href={`/studio/works/${c.work_id}/chapters/${c.id}`} className="hover:text-gold">{c.works?.title} — الفصل {toArabicDigits(c.number)}: {c.title}</Link><span className="text-sm text-muted">{at && formatDate(at, true)}</span></li>);

@@ -1,6 +1,6 @@
 "use client";
 import { ActionForm, Field } from "@/components/Form";
-import { updateNotificationPrefs, updateProfile } from "@/app/actions/reader";
+import { removeBookmark, updateNotificationPrefs, updateProfile } from "@/app/actions/reader";
 import { deleteAccountAction } from "@/app/actions/auth";
 
 const PREF_LABELS: [string, string][] = [["new_chapter", "فصول جديدة في الأعمال التي أتابعها"], ["reply", "ردود على تعليقاتي"], ["author_reply", "ردود الكاتب"], ["reaction", "تفاعلات على تعليقاتي"], ["announcement", "إعلانات النشر"], ["badge", "الأوسمة الجديدة"]];
@@ -26,4 +26,8 @@ export function PrefsForm({ prefs }: { prefs: Record<string, boolean> }) {
 
 export function DeleteAccountForm() {
   return <ActionForm action={deleteAccountAction} submit="احذف حسابي نهائيًا" danger>{(s) => <Field name="confirm" label="اكتب كلمة «حذف» للتأكيد" state={s} />}</ActionForm>;
+}
+
+export function RemoveBookmarkForm({ id }: { id: string }) {
+  return <ActionForm action={removeBookmark} submit="حذف" className="">{() => <input type="hidden" name="id" value={id} />}</ActionForm>;
 }

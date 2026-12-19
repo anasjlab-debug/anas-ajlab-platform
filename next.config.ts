@@ -7,7 +7,29 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+const storageRemotePatterns = (() => {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) return [];
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("NEXT_PUBLIC_SUPABASE_URL must be an absolute URL.");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error("NEXT_PUBLIC_SUPABASE_URL must use HTTP or HTTPS.");
+  }
+  return [{
+    protocol: url.protocol.slice(0, -1) as "http" | "https",
+    hostname: url.hostname,
+    port: url.port,
+    pathname: "/storage/v1/object/public/**",
+    search: "",
+  }];
+})();
+
 const nextConfig: NextConfig = {
+  turbopack: { root: process.cwd() },
   poweredByHeader: false,
   // the quotation-card route reads bundled Arabic fonts at runtime
   outputFileTracingIncludes: { "/api/quote-card": ["./assets/fonts/**/*"] },
@@ -15,9 +37,7 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
   images: {
-    remotePatterns: [
-      { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },
-    ],
+    remotePatterns: storageRemotePatterns,
   },
 };
 

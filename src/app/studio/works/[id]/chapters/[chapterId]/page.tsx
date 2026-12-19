@@ -11,17 +11,20 @@ export default async function ChapterEditor({ params, searchParams }: { params: 
   const { id, chapterId } = await params; const { saved } = await searchParams;
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
-  const { data: work } = await supabase.from("works").select("id, title, slug").eq("id", id).maybeSingle();
+  const { data: work, error: workError } = await supabase.from("works").select("id, title, slug").eq("id", id).maybeSingle();
+  if (workError) throw new Error("تعذّر تحميل العمل في الاستوديو.");
   if (!work) notFound();
   const isNew = chapterId === "new";
   let initial = { number: 1, slug: "chapter-1", title: "", body: "", teaser: "", authorNote: "", atmosphereUrl: "", audioUrl: "", status: "draft", scheduledLocal: "" } as Parameters<typeof ChapterForm>[0]["initial"];
   if (isNew) {
-    const { data: last } = await supabase.from("chapters").select("number").eq("work_id", id).order("number", { ascending: false }).limit(1).maybeSingle();
+    const { data: last, error } = await supabase.from("chapters").select("number").eq("work_id", id).order("number", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw new Error("تعذّر تحميل رقم الفصل التالي.");
     const n = (last?.number ?? 0) + 1;
     initial = { ...initial, number: n, slug: `chapter-${n}` };
   } else {
     if (!UUID.test(chapterId)) notFound();
-    const { data: c } = await supabase.from("chapters").select("*").eq("id", chapterId).eq("work_id", id).maybeSingle();
+    const { data: c, error } = await supabase.from("chapters").select("*").eq("id", chapterId).eq("work_id", id).maybeSingle();
+    if (error) throw new Error("تعذّر تحميل الفصل في الاستوديو.");
     if (!c) notFound();
     initial = { id: c.id, number: c.number, slug: c.slug, title: c.title, body: c.body, teaser: c.teaser ?? "", authorNote: c.author_note ?? "", atmosphereUrl: c.atmosphere_url ?? "", audioUrl: c.audio_url ?? "", status: c.status, scheduledLocal: c.scheduled_at ? utcToZonedInput(c.scheduled_at) : "" };
   }

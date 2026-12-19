@@ -3,17 +3,19 @@ import Image from "next/image";
 import { KIND_LABEL } from "@/lib/site";
 import { truncate } from "@/lib/text";
 import type { Work } from "@/lib/data";
+import { isAllowedStorageImageUrl } from "@/lib/storage-url";
 
 export function Cover({ work, className = "" }: { work: Pick<Work, "title" | "cover_url" | "accent_color">; className?: string }) {
   const accent = work.accent_color ?? "#c5a46d";
-  if (work.cover_url) {
+  const coverUrl = isAllowedStorageImageUrl(work.cover_url, ["covers"]) ? work.cover_url : null;
+  if (coverUrl) {
     return (
       <div className={`relative overflow-hidden bg-bg3 ${className}`} style={{ aspectRatio: "2 / 3" }}>
-        <Image src={work.cover_url} alt={`غلاف ${work.title}`} fill sizes="(max-width: 768px) 50vw, 280px" className="object-cover" />
+        <Image src={coverUrl} alt={`غلاف ${work.title}`} fill sizes="(max-width: 768px) 50vw, 280px" className="object-cover" />
       </div>
     );
   }
-  // No cover uploaded yet: a typographic cover in the work's own accent colour.
+  // Missing or invalid external media: keep the cover layout without loading an untrusted host.
   return (
     <div className={`relative grid place-items-center overflow-hidden p-5 text-center ${className}`}
       style={{ aspectRatio: "2 / 3", background: `linear-gradient(160deg, ${accent}33, #0b0f18 70%)`, border: `1px solid ${accent}55` }}>

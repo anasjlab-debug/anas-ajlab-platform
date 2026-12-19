@@ -25,7 +25,8 @@ function friendly(message: string | undefined): string {
 
 async function userOrNull() {
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw new Error("تعذّر التحقق من جلسة الدخول.");
   return { supabase, user: data.user };
 }
 
@@ -33,8 +34,12 @@ export async function toggleFavorite(workId: string, slug: string): Promise<{ ac
   if (!isId(workId)) return { error: "طلب غير صالح" };
   const { supabase, user } = await userOrNull();
   if (!user) return { error: "login" };
-  const { data: existing } = await supabase.from("favorites").select("work_id").eq("work_id", workId).maybeSingle();
-  if (existing) await supabase.from("favorites").delete().eq("work_id", workId).eq("user_id", user.id);
+  const { data: existing, error: readError } = await supabase.from("favorites").select("work_id").eq("work_id", workId).maybeSingle();
+  if (readError) return { error: friendly(readError.message) };
+  if (existing) {
+    const { error } = await supabase.from("favorites").delete().eq("work_id", workId).eq("user_id", user.id).select("work_id").single();
+    if (error) return { error: friendly(error.message) };
+  }
   else { const { error } = await supabase.from("favorites").insert({ work_id: workId, user_id: user.id }); if (error) return { error: friendly(error.message) }; }
   revalidatePath(`/works/${slug}`); revalidatePath("/account");
   return { active: !existing };
@@ -44,8 +49,12 @@ export async function toggleFollow(workId: string, slug: string): Promise<{ acti
   if (!isId(workId)) return { error: "طلب غير صالح" };
   const { supabase, user } = await userOrNull();
   if (!user) return { error: "login" };
-  const { data: existing } = await supabase.from("follows").select("work_id").eq("work_id", workId).maybeSingle();
-  if (existing) await supabase.from("follows").delete().eq("work_id", workId).eq("user_id", user.id);
+  const { data: existing, error: readError } = await supabase.from("follows").select("work_id").eq("work_id", workId).maybeSingle();
+  if (readError) return { error: friendly(readError.message) };
+  if (existing) {
+    const { error } = await supabase.from("follows").delete().eq("work_id", workId).eq("user_id", user.id).select("work_id").single();
+    if (error) return { error: friendly(error.message) };
+  }
   else { const { error } = await supabase.from("follows").insert({ work_id: workId, user_id: user.id }); if (error) return { error: friendly(error.message) }; }
   revalidatePath(`/works/${slug}`);
   return { active: !existing };
@@ -67,7 +76,8 @@ export async function saveProgress(chapterId: string, progress: number, complete
 export async function recordView(chapterId: string): Promise<void> {
   if (!isId(chapterId)) return;
   const supabase = await createClient();
-  await supabase.rpc("record_chapter_view", { p_chapter: chapterId });
+  const { error } = await supabase.rpc("record_chapter_view", { p_chapter: chapterId });
+  if (error) console.error("Chapter view could not be recorded.");
 }
 
 export async function addBookmark(chapterId: string, position: number, note?: string): Promise<{ ok?: boolean; error?: string }> {
@@ -79,11 +89,14 @@ export async function addBookmark(chapterId: string, position: number, note?: st
   return error ? { error: friendly(error.message) } : { ok: true };
 }
 
-export async function removeBookmark(id: string): Promise<void> {
-  if (!isId(id)) return;
+export async function removeBookmark(_: ActionState, fd: FormData): Promise<ActionState> {
+  const id = text(fd, "id");
+  if (!isId(id)) return { error: "طلب غير صالح" };
   const supabase = await createClient();
-  await supabase.from("bookmarks").delete().eq("id", id);
+  const { error } = await supabase.from("bookmarks").delete().eq("id", id).select("id").single();
+  if (error) return { error: friendly(error.message) };
   revalidatePath("/account");
+  return { ok: "حُذفت العلامة." };
 }
 
 export async function postComment(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -109,7 +122,8 @@ export async function react(commentId: string, kind: string): Promise<{ error?: 
   const { supabase, user } = await userOrNull();
   if (!user) return { error: "login" };
   if (!rateLimit(`react:${user.id}`, 60, 60_000).ok) return { error: friendly("too many") };
-  const { data: existing } = await supabase.from("reactions").select("kind").eq("comment_id", commentId).maybeSingle();
+  const { data: existing, error: readError } = await supabase.from("reactions").select("kind").eq("comment_id", commentId).maybeSingle();
+  if (readError) return { error: friendly(readError.message) };
   let error;
   if (!existing) ({ error } = await supabase.from("reactions").insert({ comment_id: commentId, user_id: user.id, kind }));
   else if (existing.kind === kind) ({ error } = await supabase.from("reactions").delete().eq("comment_id", commentId).eq("user_id", user.id));
@@ -152,11 +166,16 @@ export async function postPrediction(_: ActionState, fd: FormData): Promise<Acti
   return { ok: data.status === "approved" ? "نُشر توقعك." : "وصل توقعك وسيظهر بعد المراجعة." };
 }
 
-export async function markNotificationsRead(id?: string): Promise<void> {
-  const supabase = await createClient();
+export async function markNotificationsRead(previousState: ActionState, fd: FormData): Promise<ActionState> {
+  void previousState;
+  if (fd.get("scope") !== "all") return { error: "طلب غير صالح." };
+  const { supabase, user } = await userOrNull();
+  if (!user) return { error: "يلزم تسجيل الدخول." };
   const q = supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
-  await (id && isId(id) ? q.eq("id", id) : q);
+  const { error } = await q;
+  if (error) return { error: friendly(error.message) };
   revalidatePath("/notifications");
+  return { ok: "عُلّمت الإشعارات كمقروءة." };
 }
 
 export async function updateProfile(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -165,9 +184,13 @@ export async function updateProfile(_: ActionState, fd: FormData): Promise<Actio
   const parsed = profileSchema.safeParse({ displayName: text(fd, "displayName"), username: text(fd, "username"), bio: text(fd, "bio"), realName: text(fd, "realName") });
   if (!parsed.success) return { fields: fieldErrors(parsed.error) };
   const username = parsed.data.username.toLowerCase();
-  const { error } = await supabase.from("profiles").update({ display_name: parsed.data.displayName, username, bio: parsed.data.bio || null }).eq("id", user.id);
+  const { error } = await supabase.rpc("update_reader_profile", {
+    p_display_name: parsed.data.displayName,
+    p_username: username,
+    p_bio: parsed.data.bio || null,
+    p_real_name: parsed.data.realName || null,
+  });
   if (error) return /profiles_username_key|duplicate/i.test(error.message) ? { fields: { username: "اسم المستخدم مستعمل" } } : { error: friendly(error.message) };
-  await supabase.from("profile_private").update({ real_name: parsed.data.realName || null }).eq("user_id", user.id);
   revalidatePath("/account");
   return { ok: "حُفظت التغييرات." };
 }
@@ -177,7 +200,7 @@ export async function updateNotificationPrefs(_: ActionState, fd: FormData): Pro
   if (!user) return { error: "يلزم تسجيل الدخول." };
   const keys = ["new_chapter", "reply", "author_reply", "reaction", "announcement", "badge"];
   const prefs = Object.fromEntries(keys.map((k) => [k, fd.get(k) === "on"]));
-  const { error } = await supabase.from("profile_private").update({ notification_prefs: prefs }).eq("user_id", user.id);
+  const { error } = await supabase.from("profile_private").update({ notification_prefs: prefs }).eq("user_id", user.id).select("user_id").single();
   if (error) return { error: friendly(error.message) };
   revalidatePath("/account");
   return { ok: "حُفظت تفضيلات الإشعارات." };

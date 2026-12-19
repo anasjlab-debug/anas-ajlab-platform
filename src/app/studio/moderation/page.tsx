@@ -12,11 +12,13 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const supabase = await createClient();
   let q = supabase.from("comments").select("id, body, status, is_spoiler, is_featured, created_at, profiles(display_name, username), works(slug, title), chapters(number, title)").order("created_at", { ascending: false }).limit(50);
   if (["pending", "approved", "rejected", "hidden"].includes(filter)) q = q.eq("status", filter);
-  const [{ data: comments }, { data: reports }, { data: preds }] = await Promise.all([
+  const [commentsResult, reportsResult, predictionsResult] = await Promise.all([
     q,
     supabase.from("reports").select("id, reason, created_at, comment_id, comments(id, body, status, profiles(display_name))").eq("status", "open").order("created_at").limit(30),
     supabase.from("predictions").select("id, body, created_at, profiles(display_name), works(title)").eq("status", "pending").order("created_at").limit(30),
   ]);
+  if (commentsResult.error || reportsResult.error || predictionsResult.error) throw new Error("تعذّر تحميل بيانات الإشراف.");
+  const comments = commentsResult.data, reports = reportsResult.data, preds = predictionsResult.data;
   const tabs: [string, string][] = [["pending", "بانتظار المراجعة"], ["approved", "معتمدة"], ["hidden", "مخفية"], ["rejected", "مرفوضة"], ["all", "الكل"]];
   return (
     <div className="space-y-12">

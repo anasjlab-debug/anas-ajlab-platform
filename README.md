@@ -7,10 +7,11 @@ a distraction-free reader, a readers' circle, and a private Author Studio. No ad
 
 ## Quick start
 ```bash
-npm install
+npm ci
 cp .env.example .env.local      # fill in your Supabase values
 npm run dev
 ```
+Use Node.js 26 (`.nvmrc`) and npm 11.21.3 (`packageManager`); Vercel supports Node.js 26 for builds and functions.
 Database setup, first administrator and deployment: **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
 
 ## Scripts
@@ -20,6 +21,8 @@ Database setup, first administrator and deployment: **[docs/DEPLOYMENT.md](docs/
 | `npm test` | Unit tests (validation, text, redirects, rate limit, time zones) |
 | `npm run typecheck` / `npx eslint src` | Types and lint |
 | `npm run test:db` | Applies the migrations to a throw-away local PostgreSQL and runs 98 security/behaviour checks (Linux, needs PostgreSQL + root) |
+| `npm run test:db:wsl` | Runs the same Linux-only database suite from PowerShell through WSL; drops and recreates only `aj_test` |
+| `scripts/smoke-env.ps1` / `scripts/smoke-stop.ps1` | Starts/stops the production smoke environment from Windows PowerShell (build first) |
 
 ## Documents
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — design, data model, routes, decisions

@@ -5,10 +5,12 @@ import { formatDate } from "@/lib/text";
 
 export default async function ReadersPage() {
   const supabase = await createClient();
-  const [{ data: readers }, { data: priv }] = await Promise.all([
+  const [readersResult, privateResult] = await Promise.all([
     supabase.from("profiles").select("id, username, display_name, created_at").order("created_at", { ascending: false }).limit(100),
     supabase.from("profile_private").select("user_id, is_banned"),
   ]);
+  if (readersResult.error || privateResult.error) throw new Error("تعذّر تحميل قائمة القرّاء.");
+  const readers = readersResult.data, priv = privateResult.data;
   const banned = new Set((priv ?? []).filter((p) => p.is_banned).map((p) => p.user_id));
   return (
     <div className="space-y-6">
