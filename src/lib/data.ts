@@ -23,7 +23,7 @@ const COMMENT_COLS = "id, parent_id, body, is_spoiler, is_featured, is_author_re
 const COMMENT_PAGE_SIZE = 20;
 
 function throwOnReadError(error: { message: string } | null, message: string): void {
-  if (error) throw new Error(message);
+  if (error) throw new Error(message, { cause: error });
 }
 
 async function db() {

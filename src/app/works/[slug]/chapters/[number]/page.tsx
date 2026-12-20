@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { getViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getChapter, getChapterList, getChapterStats, getComments, getPolls, getWork } from "@/lib/data";
+import { loadOptionalReaderData } from "@/lib/reader-optional";
 import { ReaderShell } from "@/components/ReaderShell";
 import { Comments } from "@/components/Comments";
 import { PollCard } from "@/components/community";
@@ -42,7 +43,10 @@ export default async function ChapterPage({ params, searchParams }: Props) {
     // Not readable: show the public teaser + countdown if this installment is scheduled, otherwise 404.
     const supabase = await createClient();
     const { data: up, error } = await supabase.from("upcoming_chapters").select("number, teaser, scheduled_at").eq("work_id", work.id).eq("number", n).maybeSingle();
-    if (error) throw new Error("تعذّر تحميل موعد الفصل.");
+    if (error) {
+      console.error("Could not load scheduled chapter details", error);
+      throw new Error("تعذّر تحميل موعد الفصل.", { cause: error });
+    }
     if (!up) notFound();
     return (
       <div className="narrow-x py-24 text-center">
@@ -57,20 +61,44 @@ export default async function ChapterPage({ params, searchParams }: Props) {
 
   const viewer = await getViewer();
   const supabase = await createClient();
-  const [list, stats, discussion, polls] = await Promise.all([
-    getChapterList(work.id), getChapterStats(chapter.id), getComments({ chapterId: chapter.id }, page), getPolls(work.id, chapter.id),
+  const [listResult, statsResult, discussionResult, pollsResult] = await Promise.all([
+    loadOptionalReaderData("chapter list", () => getChapterList(work.id), [chapter]),
+    loadOptionalReaderData("chapter statistics", () => getChapterStats(chapter.id), null),
+    loadOptionalReaderData("comments", () => getComments({ chapterId: chapter.id }, page), {
+      comments: [], reactions: {}, mine: {}, page: 1, pageCount: 1, total: 0,
+    }),
+    loadOptionalReaderData("polls", () => getPolls(work.id, chapter.id), []),
   ]);
+  const list = listResult.data;
+  const stats = statsResult.data;
+  const discussion = discussionResult.data;
+  const polls = pollsResult.data;
   const idx = list.findIndex((c) => c.number === chapter.number);
   const prev = idx > 0 ? list[idx - 1] : null; const nextCh = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
-  const upcomingResult = nextCh ? { data: null, error: null } : await supabase.from("upcoming_chapters").select("number, teaser, scheduled_at").eq("work_id", work.id).order("scheduled_at").limit(1).maybeSingle();
-  if (upcomingResult.error) throw new Error("تعذّر تحميل موعد الفصل القادم.");
+  const upcomingResult = nextCh ? { data: null, ok: true } : await loadOptionalReaderData(
+    "upcoming chapter",
+    async () => {
+      const { data, error } = await supabase.from("upcoming_chapters").select("number, teaser, scheduled_at").eq("work_id", work.id).order("scheduled_at").limit(1).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    null,
+  );
   const up = upcomingResult.data;
 
   let serverProgress = 0;
   if (viewer) {
-    const { data, error } = await supabase.from("reading_progress").select("progress").eq("chapter_id", chapter.id).maybeSingle();
-    if (error) throw new Error("تعذّر تحميل تقدّم القراءة.");
-    serverProgress = Number(data?.progress ?? 0);
+    const progressResult = await loadOptionalReaderData(
+      "reading progress",
+      async () => {
+        const { data, error } = await supabase.from("reading_progress").select("progress")
+          .eq("user_id", viewer.id).eq("chapter_id", chapter.id).maybeSingle();
+        if (error) throw error;
+        return Number(data?.progress ?? 0);
+      },
+      0,
+    );
+    serverProgress = progressResult.data;
   }
 
   const blocks = toBlocks(chapter.body);
@@ -98,7 +126,7 @@ export default async function ChapterPage({ params, searchParams }: Props) {
         {!nextCh && up && (
           <div className="panel mt-8 text-center"><p className="eyebrow">الفصل القادم</p>{up.teaser && <p className="font-title text-xl my-2">{up.teaser}</p>}<p className="text-sm mb-2">{formatDate(up.scheduled_at, true)}</p><Countdown to={up.scheduled_at} /></div>
         )}
-        {!nextCh && !up && <p className="text-center text-[var(--r-muted)] mt-8">وصلت إلى آخر ما نُشر حتى الآن.</p>}
+        {!nextCh && !up && listResult.ok && upcomingResult.ok && <p className="text-center text-[var(--r-muted)] mt-8">وصلت إلى آخر ما نُشر حتى الآن.</p>}
 
         {stats && (
           <dl className="mt-10 grid grid-cols-3 gap-3 text-center text-sm" aria-label="إحصاءات الفصل">
@@ -107,7 +135,9 @@ export default async function ChapterPage({ params, searchParams }: Props) {
           </dl>
         )}
         {polls.length > 0 && <div className="mt-10 grid gap-4 text-ivory">{polls.map((p) => <PollCard key={p.id} poll={p} path={path} loggedIn={!!viewer} />)}</div>}
-        <div className="text-ivory"><Comments comments={discussion.comments} reactions={discussion.reactions} mine={discussion.mine} workId={work.id} chapterId={chapter.id} path={path} viewerId={viewer?.id ?? null} page={discussion.page} pageCount={discussion.pageCount} total={discussion.total} /></div>
+        <div className="text-ivory">{discussionResult.ok
+          ? <Comments comments={discussion.comments} reactions={discussion.reactions} mine={discussion.mine} workId={work.id} chapterId={chapter.id} path={path} viewerId={viewer?.id ?? null} page={discussion.page} pageCount={discussion.pageCount} total={discussion.total} />
+          : <p role="status" className="mt-14 text-center text-muted">تعذّر تحميل النقاش الآن.</p>}</div>
       </ReaderShell>
     </>
   );
