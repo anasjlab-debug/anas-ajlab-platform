@@ -19,7 +19,7 @@ export type AuthorProfile = {
 
 const WORK_COLS = "id, slug, kind, title, subtitle, summary, cover_url, accent_color, status, is_featured, is_serialized, keywords, published_at, seo_title, seo_description";
 const CHAPTER_LIST_COLS = "id, work_id, number, slug, title, teaser, status, scheduled_at, published_at, reading_minutes";
-const COMMENT_COLS = "id, parent_id, body, is_spoiler, is_featured, is_author_reply, status, created_at, user_id, profiles(display_name, username, avatar_url)";
+const COMMENT_COLS = "id, parent_id, body, is_spoiler, is_featured, is_author_reply, status, created_at, user_id, profiles!comments_user_id_fkey(display_name, username, avatar_url)";
 const COMMENT_PAGE_SIZE = 20;
 
 function throwOnReadError(error: { message: string } | null, message: string): void {
