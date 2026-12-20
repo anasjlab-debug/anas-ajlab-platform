@@ -52,12 +52,13 @@ export default async function HomePage() {
         <div>
           <div className="home-section-heading"><div><p className="eyebrow">على امتداد الحكاية</p><h2 className="font-title">أحدث الفصول</h2></div></div>
           {latest.length === 0 ? <EmptyState title="لا فصول منشورة بعد" /> : (
-            <ul className="home-latest-list divide-y divide-line">
+            <ul className="home-latest-list space-y-3">
               {latest.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/works/${c.works.slug}/chapters/${c.number}`} className="home-latest-link flex items-baseline justify-between gap-4 py-3 hover:text-gold transition-colors">
-                    <span><span className="text-muted text-sm">{c.works.title} · </span><span className="font-title text-lg">الفصل {toArabicDigits(c.number)}: {c.title}</span></span>
-                    <span className="text-xs text-muted whitespace-nowrap">{c.published_at && formatDate(c.published_at)}</span>
+                  <Link href={`/works/${c.works.slug}/chapters/${c.number}`} className="home-latest-link panel block hover:text-gold transition-colors">
+                    <span className="home-latest-work text-sm text-muted">{c.works.title}</span>
+                    <span className="home-latest-title font-title">الفصل {toArabicDigits(c.number)}: {c.title}</span>
+                    {c.published_at && <time className="home-latest-date text-xs text-muted" dateTime={c.published_at}>{formatDate(c.published_at)}</time>}
                   </Link>
                 </li>
               ))}
@@ -96,7 +97,7 @@ export default async function HomePage() {
       <section className="container-x home-section">
         <div className="home-section-heading"><div><p className="eyebrow">رفوف مفتوحة</p><h2 className="font-title">أعمال حديثة</h2></div><Link href="/library" className="text-sm text-muted hover:text-gold">كل الأعمال ←</Link></div>
         {recent.length === 0 ? <EmptyState title="المكتبة فارغة حاليًا" /> : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-5 md:gap-7">{recent.map((w) => <WorkCard key={w.id} work={w} />)}</div>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 md:gap-7">{recent.map((w) => <WorkCard key={w.id} work={w} />)}</div>
         )}
       </section>
 

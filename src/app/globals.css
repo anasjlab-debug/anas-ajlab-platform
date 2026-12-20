@@ -248,8 +248,11 @@ a { color: inherit; text-decoration: none; }
   background: radial-gradient(ellipse at 50% 0%, #c5a46d12, transparent 65%), #080d19a6;
 }
 .home-quote blockquote { max-width: 24ch; margin-inline: auto; color: var(--paper); }
-.home-latest-list li { border-color: var(--line); }
-.home-latest-link { min-height: 4rem; }
+.home-latest-link { min-height: 5.5rem; border-inline-start: 2px solid #c5a46d66; }
+.home-latest-work, .home-latest-title, .home-latest-date { display: block; }
+.home-latest-work { margin-bottom: .2rem; }
+.home-latest-title { color: var(--ivory); font-size: 1.45rem; line-height: 1.25; }
+.home-latest-date { margin-top: .45rem; }
 
 .page-intro { position: relative; padding-block: clamp(2.5rem, 6vw, 4.5rem); }
 .page-intro h1 { margin-block: .2rem .55rem; font-size: clamp(3rem, 7vw, 5rem); line-height: 1; }
