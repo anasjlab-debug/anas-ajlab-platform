@@ -13,7 +13,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const { notice } = await searchParams;
   const supabase = await createClient();
   const [profileResult, privateResult, badgesResult, favoritesResult, progressResult, bookmarksResult, authResult] = await Promise.all([
-    supabase.from("profiles").select("username, display_name, bio").eq("id", viewer.id).single(),
+    supabase.from("profiles").select("username, display_name, bio, favorite_genres, reading_interests, favorite_books").eq("id", viewer.id).single(),
     supabase.from("profile_private").select("real_name, notification_prefs").eq("user_id", viewer.id).single(),
     supabase.from("user_badges").select("awarded_at, badges(name_ar, description_ar)").eq("user_id", viewer.id).order("awarded_at"),
     supabase.from("favorites").select("works(slug, title)").eq("user_id", viewer.id),
@@ -36,7 +36,15 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <p className="text-muted text-sm mt-2">بريدك: <span dir="ltr">{email}</span> — خاص بك ولا يظهر لأي زائر.</p></div>
 
       <section><h2 className="font-title text-2xl mb-3">الملف الشخصي</h2>
-        <ProfileForm displayName={profile?.display_name ?? ""} username={profile?.username ?? ""} realName={priv?.real_name ?? ""} bio={profile?.bio ?? ""} /></section>
+        <ProfileForm
+          displayName={profile?.display_name ?? ""}
+          username={profile?.username ?? ""}
+          realName={priv?.real_name ?? ""}
+          bio={profile?.bio ?? ""}
+          favoriteGenres={(profile as { favorite_genres?: string[] } | null)?.favorite_genres ?? []}
+          readingInterests={(profile as { reading_interests?: string[] } | null)?.reading_interests ?? []}
+          favoriteBooks={(profile as { favorite_books?: string[] } | null)?.favorite_books ?? []}
+        /></section>
 
       <section><h2 className="font-title text-2xl mb-3">الإشعارات</h2>
         <PrefsForm prefs={prefs} /></section>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, BookOpen, Search } from "lucide-react";
+import { Bell, BookOpen, Home, Library, Search, UserRound, UsersRound } from "lucide-react";
 import { getViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SITE } from "@/lib/site";
@@ -28,6 +28,7 @@ export async function Header() {
     unread = result.data;
   }
   return (
+    <>
     <header className="site-header sticky top-0 z-40 border-b border-line no-print">
       <div className="container-x flex items-center justify-between gap-4 py-3">
         <Link href="/" className="site-brand flex items-center gap-3 font-title text-2xl text-gold" aria-label={SITE.name}>
@@ -52,14 +53,18 @@ export async function Header() {
           ) : (
             <>
               <Link href="/auth/login" className="btn btn-ghost btn-sm">دخول</Link>
-              <Link href="/auth/register" className="btn btn-solid btn-sm">انضم للحلقة</Link>
+              <Link href="/auth/register" className="btn btn-solid btn-sm">إنشاء حساب</Link>
             </>
           )}
         </div>
       </div>
-      <nav aria-label="التنقل المختصر" className="site-nav mobile-nav md:hidden container-x flex gap-5 overflow-x-auto pb-2 text-sm">
-        {NAV.map((n) => (<Link key={n.href} href={n.href} className="whitespace-nowrap text-muted hover:text-gold">{n.label}</Link>))}
-      </nav>
     </header>
+    <nav aria-label="التنقل الرئيسي للجوال" className="mobile-bottom-nav md:hidden no-print">
+      <Link href="/" aria-label="الرئيسية"><Home size={20} /><span>الرئيسية</span></Link>
+      <Link href="/library" aria-label="المكتبة"><Library size={20} /><span>المكتبة</span></Link>
+      <Link href="/circle" aria-label="الحلقة"><UsersRound size={20} /><span>الحلقة</span></Link>
+      <Link href={viewer ? "/account" : "/auth/login"} aria-label={viewer ? "حسابي" : "تسجيل الدخول"}><UserRound size={20} /><span>{viewer ? "حسابي" : "دخول"}</span></Link>
+    </nav>
+    </>
   );
 }

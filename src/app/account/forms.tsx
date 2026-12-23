@@ -5,13 +5,19 @@ import { deleteAccountAction } from "@/app/actions/auth";
 
 const PREF_LABELS: [string, string][] = [["new_chapter", "فصول جديدة في الأعمال التي أتابعها"], ["reply", "ردود على تعليقاتي"], ["author_reply", "ردود الكاتب"], ["reaction", "تفاعلات على تعليقاتي"], ["announcement", "إعلانات النشر"], ["badge", "الأوسمة الجديدة"]];
 
-export function ProfileForm({ displayName, username, realName, bio }: { displayName: string; username: string; realName: string; bio: string }) {
+export function ProfileForm({ displayName, username, realName, bio, favoriteGenres, readingInterests, favoriteBooks }: {
+  displayName: string; username: string; realName: string; bio: string;
+  favoriteGenres: string[]; readingInterests: string[]; favoriteBooks: string[];
+}) {
   return (
     <ActionForm action={updateProfile} submit="حفظ">{(s) => (<>
       <Field name="displayName" label="اسم العرض (علني)" state={s} defaultValue={displayName} />
       <Field name="username" label="اسم المستخدم (علني)" state={s} defaultValue={username} />
       <Field name="realName" label="الاسم الحقيقي (اختياري، خاص)" state={s} required={false} defaultValue={realName} />
       <div><label htmlFor="bio" className="label">نبذة (اختياري)</label><textarea id="bio" name="bio" className="textarea !min-h-[90px]" maxLength={500} defaultValue={bio} /></div>
+      <Field name="favoriteGenres" label="الأنواع الأدبية المفضلة" state={s} required={false} defaultValue={favoriteGenres.join("، ")} hint="افصل بينها بفاصلة عربية أو لاتينية" />
+      <Field name="readingInterests" label="اهتمامات القراءة" state={s} required={false} defaultValue={readingInterests.join("، ")} />
+      <Field name="favoriteBooks" label="الكتب المفضلة" state={s} required={false} defaultValue={favoriteBooks.join("، ")} />
     </>)}</ActionForm>
   );
 }

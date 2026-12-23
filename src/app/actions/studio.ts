@@ -280,6 +280,29 @@ export async function resolveReport(id: string, status: "reviewed" | "dismissed"
   })) as ActionState;
 }
 
+export async function resolveSocialReport(id: string, status: "reviewed" | "dismissed"): Promise<ActionState> {
+  return (await guard(async () => {
+    const { supabase } = await admin();
+    if (!UUID.test(id)) return { error: "طلب غير صالح" };
+    const { error } = await supabase.from("social_reports").update({ status }).eq("id", id).select("id").single();
+    if (error) return { error: dbError(error.message) };
+    revalidatePath("/studio/moderation");
+    return { ok: "حُفظت حالة البلاغ." };
+  })) as ActionState;
+}
+
+export async function moderateCommunityPost(id: string, hidden: boolean): Promise<ActionState> {
+  return (await guard(async () => {
+    const { supabase } = await admin();
+    if (!UUID.test(id)) return { error: "طلب غير صالح" };
+    const { error } = await supabase.from("community_posts").update({ is_hidden: hidden }).eq("id", id).select("id").single();
+    if (error) return { error: dbError(error.message) };
+    revalidatePath("/studio/moderation");
+    revalidatePath("/circle");
+    return { ok: hidden ? "أُخفي المنشور." : "أُظهر المنشور." };
+  })) as ActionState;
+}
+
 // ---------- readers ----------
 export async function setBan(userId: string, banned: boolean): Promise<ActionState> {
   return (await guard(async () => {

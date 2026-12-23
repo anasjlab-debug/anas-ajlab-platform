@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { adminReply, moderateComment, moderatePrediction, resolveReport } from "@/app/actions/studio";
+import { adminReply, moderateComment, moderateCommunityPost, moderatePrediction, resolveReport, resolveSocialReport, setBan } from "@/app/actions/studio";
 import { ConfirmForm, QuickForm, StudioForm } from "@/components/studio";
 import { EmptyState } from "@/components/WorkCard";
 import { formatDate } from "@/lib/text";
@@ -12,13 +12,14 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
   const supabase = await createClient();
   let q = supabase.from("comments").select("id, body, status, is_spoiler, is_featured, created_at, profiles(display_name, username), works(slug, title), chapters(number, title)").order("created_at", { ascending: false }).limit(50);
   if (["pending", "approved", "rejected", "hidden"].includes(filter)) q = q.eq("status", filter);
-  const [commentsResult, reportsResult, predictionsResult] = await Promise.all([
+  const [commentsResult, reportsResult, predictionsResult, socialReportsResult] = await Promise.all([
     q,
     supabase.from("reports").select("id, reason, created_at, comment_id, comments(id, body, status, profiles(display_name))").eq("status", "open").order("created_at").limit(30),
     supabase.from("predictions").select("id, body, created_at, profiles(display_name), works(title)").eq("status", "pending").order("created_at").limit(30),
+    supabase.from("social_reports").select("id, reason, created_at, post_id, user_id, community_posts(id, body, is_hidden, profiles(id, display_name, username)), target:profiles!social_reports_user_id_fkey(id, display_name, username)").eq("status", "open").order("created_at").limit(30),
   ]);
-  if (commentsResult.error || reportsResult.error || predictionsResult.error) throw new Error("تعذّر تحميل بيانات الإشراف.");
-  const comments = commentsResult.data, reports = reportsResult.data, preds = predictionsResult.data;
+  if (commentsResult.error || reportsResult.error || predictionsResult.error || socialReportsResult.error) throw new Error("تعذّر تحميل بيانات الإشراف.");
+  const comments = commentsResult.data, reports = reportsResult.data, preds = predictionsResult.data, socialReports = socialReportsResult.data;
   const tabs: [string, string][] = [["pending", "بانتظار المراجعة"], ["approved", "معتمدة"], ["hidden", "مخفية"], ["rejected", "مرفوضة"], ["all", "الكل"]];
   return (
     <div className="space-y-12">
@@ -30,6 +31,29 @@ export default async function Moderation({ searchParams }: { searchParams: Promi
             <li key={r.id} className="panel"><p className="text-sm text-muted">السبب: {r.reason} · {formatDate(r.created_at, true)}</p>
               {c && <p className="font-read text-lg my-2"><b>{c.profiles?.display_name}:</b> {c.body}</p>}
               <div className="flex flex-wrap gap-2">{c && <QuickForm action={moderateComment.bind(null, c.id, "hide")} label="إخفاء التعليق" />}<QuickForm action={resolveReport.bind(null, r.id, "reviewed")} label="تمت المعالجة" /><QuickForm action={resolveReport.bind(null, r.id, "dismissed")} label="تجاهل البلاغ" /></div></li>); })}</ul></section>
+      )}
+
+      {(socialReports?.length ?? 0) > 0 && (
+        <section><h2 className="font-title text-2xl mb-3 text-danger">بلاغات المجتمع</h2>
+          <ul className="space-y-3">{(socialReports ?? []).map((report) => {
+            const post = report.community_posts as unknown as { id: string; body: string; is_hidden: boolean; profiles: { id: string; display_name: string; username: string } | null } | null;
+            const target = report.target as unknown as { id: string; display_name: string; username: string } | null;
+            return (
+              <li key={report.id} className="panel">
+                <p className="text-sm text-muted">السبب: {report.reason} · {formatDate(report.created_at, true)}</p>
+                {post && <div className="my-2"><p className="font-read">{post.body}</p><p className="text-xs text-muted">كاتب المنشور: {post.profiles?.display_name ?? "قارئ"} · {post.is_hidden ? "مخفى" : "ظاهر"}</p></div>}
+                {target && <p className="my-2">بلاغ عن القارئ: <Link className="text-gold" href={`/readers/${encodeURIComponent(target.username)}`}>{target.display_name} (@{target.username})</Link></p>}
+                {!post && !target && <p className="my-2 text-sm text-muted">حُذف المحتوى أو الحساب المبلّغ عنه.</p>}
+                <div className="flex flex-wrap gap-2">
+                  {post && !post.is_hidden && <QuickForm action={moderateCommunityPost.bind(null, post.id, true)} label="إخفاء المنشور" />}
+                  {target && <QuickForm action={setBan.bind(null, target.id, true)} label="تقييد القارئ" />}
+                  <QuickForm action={resolveSocialReport.bind(null, report.id, "reviewed")} label="تمت المعالجة" />
+                  <QuickForm action={resolveSocialReport.bind(null, report.id, "dismissed")} label="تجاهل البلاغ" />
+                </div>
+              </li>
+            );
+          })}</ul>
+        </section>
       )}
 
       <section><h2 className="font-title text-2xl mb-3">التعليقات</h2>

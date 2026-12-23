@@ -12,6 +12,14 @@ You need accounts only you can create: **Supabase**, a **host** (Vercel is docum
 ## 2. Database
 For a new project, run the migration files in `supabase/migrations/` **in order** (SQL Editor, or `supabase db push` with the CLI): `0001_schema`, `0002_functions_triggers`, `0003_rls_storage`, `0004_admin_functions`, then `0005_launch_hardening`.
 - For an existing project, do not reset or replay the earlier migrations. Apply only the new forward migration through the project's normal migration process, after reviewing it and taking the project's normal backup.
+For migration `0006_literary_social_network.sql`, use a disposable staging project first:
+
+1. Review the migration and the matching `supabase/tests/10_security_tests.sql` assertions. Run the database suite only against a disposable PostgreSQL 16 instance; its reset script drops and recreates `aj_test`.
+2. Take and verify a restorable backup/snapshot of the target project, and record its current migration version. Apply `0006` through the same controlled migration process used for the earlier migrations; do not paste it into production before staging passes.
+3. In staging, verify social table grants and RLS as anonymous, ordinary-reader, blocked-reader, and admin roles. Exercise post/comment moderation, reports, follows/blocks, club membership, challenge joining/leaving/progress, notifications, and the existing novel/comment flows.
+4. Confirm the application release works against that staging schema before scheduling any production change. No production migration is part of this audit.
+
+Rollback is application-first and deliberately non-destructive: restore the previous application release while leaving the additive `0006` schema and social data in place. Do not drop tables, columns, policies, or user-generated social data as an automatic rollback; any later schema reversal requires a separate data-retention review, verified backup, and explicit owner approval.
 - If `0002` reports "pg_cron not available" or "pg_cron setup skipped": verify the extension and job in the production project; enable the extension in *Database → Extensions* if supported, then run
   `select cron.schedule('publish-due-chapters', '* * * * *', 'select public.publish_due_chapters()');`
 - Storage buckets (`covers`, `media`, `audio`, `avatars`) are created by `0003`.

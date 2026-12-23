@@ -29,6 +29,9 @@ export const profileSchema = z.object({
   username,
   bio: z.string().trim().max(500).optional().default(""),
   realName: z.string().trim().max(80).optional().default(""),
+  favoriteGenres: z.string().optional().default("").transform((v) => v.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 20)),
+  readingInterests: z.string().optional().default("").transform((v) => v.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 20)),
+  favoriteBooks: z.string().optional().default("").transform((v) => v.split(/[,،]/).map((x) => x.trim()).filter(Boolean).slice(0, 30)),
 });
 
 const slug = z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "الرابط: أحرف لاتينية صغيرة وأرقام وشرطات فقط").min(2).max(80);

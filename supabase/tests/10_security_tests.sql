@@ -167,6 +167,12 @@ select t.check('reader profile RPC updates own public and private profile atomic
   and (select real_name = 'اسم خاص' from public.profile_private where user_id = auth.uid()));
 select t.check('reader profile RPC accepts Arabic usernames',
   (select username = 'قارئ_1' from public.profiles where id = auth.uid()));
+select public.update_reader_profile_social('قارئ أ', 'قارئ_1', 'نبذة', 'اسم خاص', array['رواية'], array['السرد'], array['كتاب أ']);
+select t.check('social profile RPC updates profile interests atomically',
+  (select favorite_genres = array['رواية'] and reading_interests = array['السرد'] and favorite_books = array['كتاب أ']
+     from public.profiles where id = auth.uid()));
+select t.throws('social profile RPC rejects excessive interest arrays',
+  $$select public.update_reader_profile_social('قارئ أ', 'قارئ_1', null, null, array_fill('نوع', array[21]), array[]::text[], array[]::text[])$$);
 select t.denied('reader cannot edit another profile through direct update',
   $$update public.profiles set display_name = 'تغيير' where id = 'bbbbbbbb-0000-0000-0000-000000000002'$$);
 select t.throws('reader cannot change profile id', $$update public.profiles set id = gen_random_uuid() where id = 'aaaaaaaa-0000-0000-0000-000000000001'$$);
@@ -190,6 +196,8 @@ select t.check('other reader cannot see pending comment', t.count_of('select 1 f
 select t.check('reader cannot see poll results for a draft work', t.count_of($$select * from public.poll_results('30000000-0000-0000-0000-000000000003')$$) = 0);
 select t.check('reader B cannot read A private data', t.count_of($$select 1 from public.profile_private where user_id = 'aaaaaaaa-0000-0000-0000-000000000001'$$) = 0);
 select t.as_anon();
+select t.throws('anonymous visitors cannot update reader interests',
+  $$select public.update_reader_profile_social('اسم', 'reader_anon', null, null, array[]::text[], array[]::text[], array[]::text[])$$);
 select t.check('anon cannot see pending comment', t.count_of('select 1 from public.comments') = 0);
 
 -- admin moderation
@@ -329,6 +337,127 @@ select public.admin_log_event('reveal_email', 'profiles', 'bbbbbbbb');
 select t.check('admin events are written to the audit log', t.count_of($$select 1 from public.audit_log where action = 'reveal_email'$$) = 1);
 select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
 select t.check('announcement lands in reader inbox', t.count_of($$select 1 from public.notifications where kind = 'announcement'$$) = 1);
+
+-- ================= account deletion =================
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+update public.profile_private set is_banned = false where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
+select t.as_super();
+insert into public.literary_clubs (id, slug, name, created_by)
+values ('50000000-0000-0000-0000-000000000001', 'test-club', 'نادي الاختبار', 'cccccccc-0000-0000-0000-000000000003');
+insert into public.reading_challenges (id, slug, title, description, target_count)
+values ('51000000-0000-0000-0000-000000000001', 'test-challenge', 'تحدي الاختبار', 'قراءة كتاب', 7);
+insert into public.community_posts (id, user_id, body, work_id)
+values
+ ('52000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'منشور أ', '10000000-0000-0000-0000-000000000001'),
+ ('52000000-0000-0000-0000-000000000002', 'bbbbbbbb-0000-0000-0000-000000000002', 'منشور ب', null);
+
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+insert into public.community_post_comments (id, post_id, user_id, body)
+values ('53000000-0000-0000-0000-000000000001', '52000000-0000-0000-0000-000000000001', auth.uid(), 'تعليق أ');
+insert into public.reader_follows (follower_id, following_id) values (auth.uid(), 'bbbbbbbb-0000-0000-0000-000000000002');
+select t.as_super();
+select t.check('following a reader creates a notification',
+  exists (select 1 from public.notifications where user_id = 'bbbbbbbb-0000-0000-0000-000000000002' and title = 'متابع جديد'));
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.throws('reader cannot create a club moderator membership',
+  $$insert into public.club_memberships (club_id, user_id, role) values ('50000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'moderator')$$);
+select t.throws('reader cannot link a community post to a draft work',
+  $$insert into public.community_posts (user_id, body, work_id) values (auth.uid(), 'مسودة', '10000000-0000-0000-0000-000000000002')$$);
+select t.throws('reader cannot create a community post for another user',
+  $$insert into public.community_posts (user_id, body) values ('bbbbbbbb-0000-0000-0000-000000000002', 'انتحال')$$);
+select t.denied('reader cannot edit another reader post',
+  $$update public.community_posts set body = 'تعديل' where id = '52000000-0000-0000-0000-000000000002'$$);
+
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+insert into public.community_post_comments (id, post_id, user_id, body)
+values ('53000000-0000-0000-0000-000000000003', '52000000-0000-0000-0000-000000000002', auth.uid(), 'تعليق على منشور ب');
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+update public.community_posts set is_hidden = true where id = '52000000-0000-0000-0000-000000000002';
+select t.as_anon();
+select t.check('hidden posts and their comments are not publicly readable',
+  not exists (select 1 from public.community_posts where id = '52000000-0000-0000-0000-000000000002')
+  and not exists (select 1 from public.community_post_comments where id = '53000000-0000-0000-0000-000000000003'));
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.throws('post owners cannot unhide moderator-hidden posts',
+  $$update public.community_posts set is_hidden = false where id = '52000000-0000-0000-0000-000000000002'$$);
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+update public.community_posts set is_hidden = false where id = '52000000-0000-0000-0000-000000000002';
+update public.community_post_comments set is_hidden = true where id = '53000000-0000-0000-0000-000000000003';
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.throws('comment authors cannot unhide moderator-hidden comments',
+  $$update public.community_post_comments set is_hidden = false where id = '53000000-0000-0000-0000-000000000003'$$);
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+update public.community_post_comments set is_hidden = false where id = '53000000-0000-0000-0000-000000000003';
+
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+insert into public.community_post_likes (post_id, user_id) values ('52000000-0000-0000-0000-000000000001', auth.uid());
+select t.as_super();
+select t.check('community post like notifies its author',
+  exists (select 1 from public.notifications where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and title = 'إعجاب بمنشورك'));
+select t.check('public like counts expose only aggregate values',
+  (select total from public.community_post_like_counts where post_id = '52000000-0000-0000-0000-000000000001') = 1);
+select t.as_anon();
+select t.throws('anonymous visitors cannot read individual community likes', 'select * from public.community_post_likes');
+select t.check('anonymous visitors can read aggregate community like counts',
+  (select total from public.community_post_like_counts where post_id = '52000000-0000-0000-0000-000000000001') = 1);
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.throws('reader cannot create a like for another user',
+  $$insert into public.community_post_likes (post_id, user_id) values ('52000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001')$$);
+insert into public.community_post_comments (id, post_id, parent_id, user_id, body)
+values ('53000000-0000-0000-0000-000000000002', '52000000-0000-0000-0000-000000000001', '53000000-0000-0000-0000-000000000001', auth.uid(), 'رد ب');
+select t.as_super();
+select t.check('community comment notifies post author',
+  exists (select 1 from public.notifications where user_id = 'aaaaaaaa-0000-0000-0000-000000000001' and title = 'تعليق على منشورك'));
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.throws('community reply cannot target another post',
+  $$insert into public.community_post_comments (post_id, parent_id, user_id, body) values ('52000000-0000-0000-0000-000000000002', '53000000-0000-0000-0000-000000000001', auth.uid(), 'رد غير صالح')$$);
+select t.throws('community reply cannot exceed two levels',
+  $$insert into public.community_post_comments (post_id, parent_id, user_id, body) values ('52000000-0000-0000-0000-000000000001', '53000000-0000-0000-0000-000000000002', auth.uid(), 'رد متداخل')$$);
+insert into public.social_reports (reporter_id, post_id, reason)
+values (auth.uid(), '52000000-0000-0000-0000-000000000001', 'مراجعة مشرف');
+select t.throws('reader cannot submit duplicate reports for a post',
+  $$insert into public.social_reports (reporter_id, post_id, reason) values (auth.uid(), '52000000-0000-0000-0000-000000000001', 'بلاغ مكرر')$$);
+select t.throws('reader cannot report themself',
+  $$insert into public.social_reports (reporter_id, user_id, reason) values (auth.uid(), auth.uid(), 'بلاغ ذاتي')$$);
+select t.throws('reader cannot report a post and user as one report',
+  $$insert into public.social_reports (reporter_id, post_id, user_id, reason) values (auth.uid(), '52000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'بلاغ مزدوج')$$);
+select t.throws('reader cannot submit a report as already reviewed',
+  $$insert into public.social_reports (reporter_id, post_id, reason, status) values (auth.uid(), '52000000-0000-0000-0000-000000000002', 'تجاوز حالة البلاغ', 'reviewed')$$);
+
+select t.as_super();
+insert into public.community_posts (id, user_id, body)
+values ('52000000-0000-0000-0000-000000000003', 'aaaaaaaa-0000-0000-0000-000000000001', 'منشور سيُحذف بعد الإبلاغ');
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+insert into public.social_reports (reporter_id, post_id, reason)
+values (auth.uid(), '52000000-0000-0000-0000-000000000003', 'بلاغ يبقى بعد الحذف');
+select t.as_super();
+delete from public.community_posts where id = '52000000-0000-0000-0000-000000000003';
+select t.check('report survives deletion of its reported post',
+  exists (select 1 from public.social_reports where reason = 'بلاغ يبقى بعد الحذف' and post_id is null and user_id is null));
+
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+insert into public.challenge_participants (challenge_id, user_id) values ('51000000-0000-0000-0000-000000000001', auth.uid());
+select t.throws('challenge progress cannot exceed its configured target',
+  $$update public.challenge_participants set progress = 8 where challenge_id = '51000000-0000-0000-0000-000000000001' and user_id = auth.uid()$$);
+delete from public.challenge_participants where challenge_id = '51000000-0000-0000-0000-000000000001' and user_id = auth.uid();
+select t.check('challenge participant can leave',
+  not exists (select 1 from public.challenge_participants where challenge_id = '51000000-0000-0000-0000-000000000001' and user_id = auth.uid()));
+select t.throws('reader cannot join a challenge as another user',
+  $$insert into public.challenge_participants (challenge_id, user_id) values ('51000000-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001')$$);
+
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+insert into public.reader_blocks (blocker_id, blocked_id) values (auth.uid(), 'bbbbbbbb-0000-0000-0000-000000000002');
+select t.check('block hides blocked reader posts',
+  not exists (select 1 from public.community_posts where id = '52000000-0000-0000-0000-000000000002'));
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.check('block is reciprocal for post visibility',
+  not exists (select 1 from public.community_posts where id = '52000000-0000-0000-0000-000000000001'));
+select t.throws('blocked reader cannot comment on the blocker post',
+  $$insert into public.community_post_comments (post_id, user_id, body) values ('52000000-0000-0000-0000-000000000001', auth.uid(), 'تفاعل محظور')$$);
+select t.throws('blocked reader cannot like the blocker post',
+  $$insert into public.community_post_likes (post_id, user_id) values ('52000000-0000-0000-0000-000000000001', auth.uid())$$);
+select t.throws('blocked reader cannot follow the blocker',
+  $$insert into public.reader_follows (follower_id, following_id) values (auth.uid(), 'aaaaaaaa-0000-0000-0000-000000000001')$$);
 
 -- ================= account deletion =================
 select t.as_super();
