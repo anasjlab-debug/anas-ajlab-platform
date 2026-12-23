@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { SITE } from "@/lib/site";
 import { isSupabaseConfigured } from "@/lib/env";
 import { logoutAction } from "@/app/actions/auth";
+import { loadOptionalReaderData } from "@/lib/reader-optional";
 
 const NAV = [
   { href: "/", label: "الرئيسية" },
@@ -18,8 +19,13 @@ export async function Header() {
   let unread = 0;
   if (viewer && isSupabaseConfigured()) {
     const supabase = await createClient();
-    const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
-    unread = count ?? 0;
+    const result = await loadOptionalReaderData("notification unread count", async () => {
+      const { count, error } = await supabase.from("notifications").select("id", { count: "exact", head: true })
+        .eq("user_id", viewer.id).is("read_at", null);
+      if (error) throw error;
+      return count ?? 0;
+    }, 0);
+    unread = result.data;
   }
   return (
     <header className="site-header sticky top-0 z-40 border-b border-line no-print">

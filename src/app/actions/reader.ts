@@ -171,7 +171,8 @@ export async function markNotificationsRead(previousState: ActionState, fd: Form
   if (fd.get("scope") !== "all") return { error: "طلب غير صالح." };
   const { supabase, user } = await userOrNull();
   if (!user) return { error: "يلزم تسجيل الدخول." };
-  const q = supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
+  const q = supabase.from("notifications").update({ read_at: new Date().toISOString() })
+    .eq("user_id", user.id).is("read_at", null);
   const { error } = await q;
   if (error) return { error: friendly(error.message) };
   revalidatePath("/notifications");
