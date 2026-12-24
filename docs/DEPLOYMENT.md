@@ -19,6 +19,8 @@ For migration `0006_literary_social_network.sql`, use a disposable staging proje
 3. In staging, verify social table grants and RLS as anonymous, ordinary-reader, blocked-reader, and admin roles. Exercise post/comment moderation, reports, follows/blocks, club membership, challenge joining/leaving/progress, notifications, and the existing novel/comment flows.
 4. Confirm the application release works against that staging schema before scheduling any production change. No production migration is part of this audit.
 
+After `0006`, apply `0007_community_likes_privileges` the same way. Apply `0006` and `0007` before deploying the application release that includes the social features.
+
 Rollback is application-first and deliberately non-destructive: restore the previous application release while leaving the additive `0006` schema and social data in place. Do not drop tables, columns, policies, or user-generated social data as an automatic rollback; any later schema reversal requires a separate data-retention review, verified backup, and explicit owner approval.
 - If `0002` reports "pg_cron not available" or "pg_cron setup skipped": verify the extension and job in the production project; enable the extension in *Database → Extensions* if supported, then run
   `select cron.schedule('publish-due-chapters', '* * * * *', 'select public.publish_due_chapters()');`

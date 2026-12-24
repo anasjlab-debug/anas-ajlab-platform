@@ -389,6 +389,9 @@ select t.throws('comment authors cannot unhide moderator-hidden comments',
 select t.as_user('cccccccc-0000-0000-0000-000000000003');
 update public.community_post_comments set is_hidden = false where id = '53000000-0000-0000-0000-000000000003';
 
+select t.as_super();
+update public.profile_private set notification_prefs = notification_prefs || '{"reaction": true}'
+ where user_id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
 insert into public.community_post_likes (post_id, user_id) values ('52000000-0000-0000-0000-000000000001', auth.uid());
 select t.as_super();
@@ -458,6 +461,23 @@ select t.throws('blocked reader cannot like the blocker post',
   $$insert into public.community_post_likes (post_id, user_id) values ('52000000-0000-0000-0000-000000000001', auth.uid())$$);
 select t.throws('blocked reader cannot follow the blocker',
   $$insert into public.reader_follows (follower_id, following_id) values (auth.uid(), 'aaaaaaaa-0000-0000-0000-000000000001')$$);
+
+-- banned readers cannot edit what they posted earlier
+select t.as_super();
+delete from public.reader_blocks where blocker_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+insert into public.community_posts (id, user_id, body) values ('52000000-0000-0000-0000-0000000000b1', auth.uid(), 'قبل الحظر');
+insert into public.community_post_comments (id, post_id, user_id, body) values ('53000000-0000-0000-0000-0000000000b1', '52000000-0000-0000-0000-0000000000b1', auth.uid(), 'قبل الحظر');
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+update public.profile_private set is_banned = true where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select t.check('banned-edit fixtures are visible to their author',
+  exists (select 1 from public.community_posts where id = '52000000-0000-0000-0000-0000000000b1')
+  and exists (select 1 from public.community_post_comments where id = '53000000-0000-0000-0000-0000000000b1'));
+select t.denied('banned reader cannot edit an earlier community post',
+  $$update public.community_posts set body = 'تعديل بعد الحظر' where id = '52000000-0000-0000-0000-0000000000b1'$$);
+select t.denied('banned reader cannot edit an earlier community comment',
+  $$update public.community_post_comments set body = 'تعديل بعد الحظر' where id = '53000000-0000-0000-0000-0000000000b1'$$);
 
 -- ================= account deletion =================
 select t.as_super();
