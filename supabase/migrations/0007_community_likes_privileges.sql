@@ -12,3 +12,13 @@ alter policy community_posts_update on public.community_posts
 alter policy post_comments_update on public.community_post_comments
   using (public.is_admin() or (user_id = auth.uid() and public.community_user_allowed(user_id)))
   with check (public.is_admin() or (user_id = auth.uid() and public.community_user_allowed(user_id)));
+
+-- Readers may set only the fields the application writes, never timestamps or
+-- image URLs. Visibility changes stay guarded by the validation triggers.
+revoke insert, update on table public.community_posts from anon, authenticated;
+grant insert (id, user_id, kind, body, work_id) on table public.community_posts to authenticated;
+grant update (body, is_hidden) on table public.community_posts to authenticated;
+
+revoke insert, update on table public.community_post_comments from anon, authenticated;
+grant insert (id, post_id, parent_id, user_id, body) on table public.community_post_comments to authenticated;
+grant update (body, is_hidden) on table public.community_post_comments to authenticated;

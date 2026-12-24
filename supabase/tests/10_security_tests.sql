@@ -468,6 +468,10 @@ delete from public.reader_blocks where blocker_id = 'aaaaaaaa-0000-0000-0000-000
 select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
 insert into public.community_posts (id, user_id, body) values ('52000000-0000-0000-0000-0000000000b1', auth.uid(), 'قبل الحظر');
 insert into public.community_post_comments (id, post_id, user_id, body) values ('53000000-0000-0000-0000-0000000000b1', '52000000-0000-0000-0000-0000000000b1', auth.uid(), 'قبل الحظر');
+select t.denied('reader cannot backdate or future-date a post',
+  $$insert into public.community_posts (user_id, body, created_at) values (auth.uid(), 'تاريخ', now() + interval '1 year')$$);
+select t.denied('reader cannot attach an arbitrary image URL to a post',
+  $$insert into public.community_posts (user_id, body, image_url) values (auth.uid(), 'صورة', 'https://example.com/x.png')$$);
 select t.as_user('cccccccc-0000-0000-0000-000000000003');
 update public.profile_private set is_banned = true where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
 select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
