@@ -12,7 +12,7 @@ const LINKS = [
 export default async function StudioLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
   return (
-    <div className="container-x studio-shell py-8 grid gap-8 md:grid-cols-[200px_1fr]">
+    <div className="container-x studio-shell py-8 grid grid-cols-1 gap-8 md:grid-cols-[200px_1fr]">
       <nav aria-label="قائمة الاستوديو" className="studio-nav md:sticky md:top-24 self-start">
         <p className="font-title text-2xl text-gold mb-3">الاستوديو</p>
         <ul className="flex md:block gap-2 overflow-x-auto md:space-y-1">

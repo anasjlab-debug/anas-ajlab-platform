@@ -10,13 +10,13 @@ type C = { id: string; body: string; status: string; is_spoiler: boolean; is_fea
 export default async function Moderation({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
   const { filter = "pending" } = await searchParams;
   const supabase = await createClient();
-  let q = supabase.from("comments").select("id, body, status, is_spoiler, is_featured, created_at, profiles(display_name, username), works(slug, title), chapters(number, title)").order("created_at", { ascending: false }).limit(50);
+  let q = supabase.from("comments").select("id, body, status, is_spoiler, is_featured, created_at, profiles!comments_user_id_fkey(display_name, username), works(slug, title), chapters(number, title)").order("created_at", { ascending: false }).limit(50);
   if (["pending", "approved", "rejected", "hidden"].includes(filter)) q = q.eq("status", filter);
   const [commentsResult, reportsResult, predictionsResult, socialReportsResult] = await Promise.all([
     q,
-    supabase.from("reports").select("id, reason, created_at, comment_id, comments(id, body, status, profiles(display_name))").eq("status", "open").order("created_at").limit(30),
+    supabase.from("reports").select("id, reason, created_at, comment_id, comments(id, body, status, profiles!comments_user_id_fkey(display_name))").eq("status", "open").order("created_at").limit(30),
     supabase.from("predictions").select("id, body, created_at, profiles(display_name), works(title)").eq("status", "pending").order("created_at").limit(30),
-    supabase.from("social_reports").select("id, reason, created_at, post_id, user_id, community_posts(id, body, is_hidden, profiles(id, display_name, username)), target:profiles!social_reports_user_id_fkey(id, display_name, username)").eq("status", "open").order("created_at").limit(30),
+    supabase.from("social_reports").select("id, reason, created_at, post_id, user_id, community_posts(id, body, is_hidden, profiles!community_posts_user_id_fkey(id, display_name, username)), target:profiles!social_reports_user_id_fkey(id, display_name, username)").eq("status", "open").order("created_at").limit(30),
   ]);
   if (commentsResult.error || reportsResult.error || predictionsResult.error || socialReportsResult.error) throw new Error("تعذّر تحميل بيانات الإشراف.");
   const comments = commentsResult.data, reports = reportsResult.data, preds = predictionsResult.data, socialReports = socialReportsResult.data;

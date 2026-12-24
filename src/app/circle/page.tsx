@@ -20,7 +20,7 @@ export default async function CirclePage() {
   const [settings, viewer, postsRes, worksRes, clubsRes, challengesRes, readersRes] = await Promise.all([
     getSettings(),
     getViewer(),
-    supabase.from("community_posts").select("id, user_id, kind, body, created_at, profiles(id, username, display_name, avatar_url), works(slug, title)").eq("is_hidden", false).order("created_at", { ascending: false }).limit(30),
+    supabase.from("community_posts").select("id, user_id, kind, body, created_at, profiles!community_posts_user_id_fkey(id, username, display_name, avatar_url), works(slug, title)").eq("is_hidden", false).order("created_at", { ascending: false }).limit(30),
     supabase.from("works").select("id, title").eq("status", "published").order("published_at", { ascending: false }).limit(40),
     supabase.from("literary_clubs").select("id, slug, name, description").order("created_at", { ascending: false }).limit(6),
     supabase.from("reading_challenges").select("id, slug, title, description, target_count").eq("is_active", true).order("created_at", { ascending: false }).limit(6),
