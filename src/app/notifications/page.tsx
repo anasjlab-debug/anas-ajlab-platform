@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { markNotificationsRead } from "@/app/actions/reader";
 import { EmptyState } from "@/components/WorkCard";
 import { formatDate } from "@/lib/text";
-import { ActionForm } from "@/components/Form";
+import { MarkAllReadForm } from "./mark-read";
 
 export const metadata: Metadata = { title: "الإشعارات", robots: { index: false } };
 
@@ -28,7 +27,7 @@ export default async function NotificationsPage() {
     <div className="narrow-x notifications-page py-12">
       <div className="flex items-center justify-between mb-6">
         <h1 className="font-title text-4xl text-gold">الإشعارات</h1>
-        {unread > 0 && <ActionForm action={markNotificationsRead} submit="تعليم الكل كمقروء" className="">{() => <input type="hidden" name="scope" value="all" />}</ActionForm>}
+        {unread > 0 && <MarkAllReadForm />}
       </div>
       {!data?.length ? <EmptyState title="لا إشعارات">ستصلك هنا الفصول الجديدة وردود القرّاء والكاتب.</EmptyState> : (
         <ul className="space-y-2">{data.map((n) => (
