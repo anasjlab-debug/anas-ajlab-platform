@@ -3,7 +3,7 @@ import { ActionForm, Field } from "@/components/Form";
 import { removeBookmark, updateNotificationPrefs, updateProfile } from "@/app/actions/reader";
 import { deleteAccountAction } from "@/app/actions/auth";
 
-const PREF_LABELS: [string, string][] = [["new_chapter", "فصول جديدة في الأعمال التي أتابعها"], ["reply", "ردود على تعليقاتي"], ["author_reply", "ردود الكاتب"], ["reaction", "تفاعلات على تعليقاتي"], ["announcement", "إعلانات النشر"], ["badge", "الأوسمة الجديدة"]];
+const PREF_LABELS: [string, string][] = [["new_chapter", "فصول جديدة في الأعمال التي أتابعها"], ["reply", "ردود على تعليقاتي"], ["author_reply", "ردود الكاتب"], ["reaction", "تفاعلات على تعليقاتي"], ["announcement", "إعلانات النشر"], ["badge", "الأوسمة الجديدة"], ["new_work", "الروايات والأعمال الأدبية الجديدة"]];
 
 export function ProfileForm({ displayName, username, realName, bio, favoriteGenres, readingInterests, favoriteBooks }: {
   displayName: string; username: string; realName: string; bio: string;

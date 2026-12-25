@@ -107,3 +107,26 @@ Configure the names listed in `.env.example` in the host's environment settings;
 
 The database test runner is destructive by design: `npm run test:db` and `npm run test:db:wsl` recreate a database named `aj_test`. Run it only against a disposable, isolated PostgreSQL 16 test environment after checking the target connection.
 Never point it at production or a database containing user data.
+
+## Notification Center and Web Push
+
+Order matters:
+
+1. **Back up**, then apply `supabase/migrations/0008_notification_center.sql`. It is additive and marks
+   all already-published content as announced, so applying it notifies nobody. It enables `pg_net` and
+   adds the `send-announcements` cron job (every minute).
+2. Generate one VAPID key pair (`npx web-push generate-vapid-keys`) and set in Vercel (Production):
+   `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (secret), `VAPID_SUBJECT` (`mailto:…`).
+   `SUPABASE_SERVICE_ROLE_KEY` must also be set. Keep the keys: replacing them invalidates every subscription.
+3. Deploy the application.
+4. Sign in as the author and open `/studio/notifications` once on the production site. This registers the
+   sender URL (`/api/push/dispatch`) with the database; the token is generated inside the database.
+5. On a phone and a computer, subscribe at `/alerts` and send a test announcement.
+
+Without VAPID keys, in-app notifications work and browser alerts are switched off. Without `pg_cron` /
+`pg_net`, scheduled announcements and retries run only from the daily `/api/cron/publish`.
+
+Behaviour: automatic alerts fire on the first publication of a work, chapter or poem (one poetry alert per
+collection per day). Lore entries and quotes are never announced automatically (spoiler risk). Sends older
+than 24 hours are dropped. Delivery is at-least-once after a crash; devices collapse repeats by tag.
+"Delivered" means accepted by the push service, not seen by the reader.

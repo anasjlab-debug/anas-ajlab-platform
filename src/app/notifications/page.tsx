@@ -29,10 +29,11 @@ export default async function NotificationsPage() {
         <h1 className="font-title text-4xl text-gold">الإشعارات</h1>
         {unread > 0 && <MarkAllReadForm />}
       </div>
+      <p className="text-sm text-muted mb-4"><Link href="/alerts" className="underline hover:text-gold">تنبيهات هذا الجهاز</Link> · <Link href="/account" className="underline hover:text-gold">تفضيلاتي</Link></p>
       {!data?.length ? <EmptyState title="لا إشعارات">ستصلك هنا الفصول الجديدة وردود القرّاء والكاتب.</EmptyState> : (
         <ul className="space-y-2">{data.map((n) => (
           <li key={n.id} className={`panel ${n.read_at ? "opacity-70" : "border-gold"}`}>
-            {n.link ? <Link href={n.link} className="font-title text-xl hover:text-gold">{n.title}</Link> : <p className="font-title text-xl">{n.title}</p>}
+            {n.link ? <a href={`/notifications/open/${n.id}`} className="font-title text-xl hover:text-gold">{n.title}</a> : <p className="font-title text-xl">{n.title}</p>}
             {n.body && <p className="text-muted text-sm">{n.body}</p>}
             <p className="text-xs text-muted mt-1">{formatDate(n.created_at, true)}</p>
           </li>))}</ul>)}

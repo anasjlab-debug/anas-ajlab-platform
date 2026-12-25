@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { broadcast, saveAuthor, saveSettings } from "@/app/actions/studio";
+import Link from "next/link";
+import { saveAuthor, saveSettings } from "@/app/actions/studio";
 import { Area, Input, StudioForm } from "@/components/studio";
 
 export default async function SettingsPage() {
@@ -25,8 +26,8 @@ export default async function SettingsPage() {
           <Area name="guidelines" label="آداب الحلقة (اتركها فارغة لاستعمال النص الافتراضي)" defaultValue={s?.community_guidelines} rows={6} />
           <Area name="announcement" label="ملاحظة عامة (اختياري)" defaultValue={s?.announcement} rows={2} />
         </StudioForm></section>
-      <section><h2 className="font-title text-2xl mb-1">إعلان للقرّاء</h2><p className="text-sm text-muted mb-3">يصل كإشعار داخلي لكل من فعّل إشعارات الإعلانات. استعمله بقلّة.</p>
-        <StudioForm action={broadcast} submit="أرسل الإعلان"><Input name="title" label="العنوان" required /><Area name="body" label="النص" rows={3} /><Input name="link" label="رابط داخلي (اختياري)" dir="ltr" placeholder="/works/my-novel" /></StudioForm></section>
+      <section className="panel"><h2 className="font-title text-2xl mb-1">الإعلانات والإشعارات</h2><p className="text-sm text-muted mb-3">كتابة الإعلانات وجدولتها ومتابعة أثرها صارت في مركز الإشعارات.</p>
+        <Link href="/studio/notifications" className="btn">افتح مركز الإشعارات</Link></section>
     </div>
   );
 }

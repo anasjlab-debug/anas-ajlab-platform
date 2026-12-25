@@ -210,7 +210,7 @@ export async function updateProfile(_: ActionState, fd: FormData): Promise<Actio
 export async function updateNotificationPrefs(_: ActionState, fd: FormData): Promise<ActionState> {
   const { supabase, user } = await userOrNull();
   if (!user) return { error: "يلزم تسجيل الدخول." };
-  const keys = ["new_chapter", "reply", "author_reply", "reaction", "announcement", "badge"];
+  const keys = ["new_chapter", "reply", "author_reply", "reaction", "announcement", "badge", "new_work"];
   const prefs = Object.fromEntries(keys.map((k) => [k, fd.get(k) === "on"]));
   const { error } = await supabase.from("profile_private").update({ notification_prefs: prefs }).eq("user_id", user.id).select("user_id").single();
   if (error) return { error: friendly(error.message) };

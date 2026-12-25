@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { dispatchPush } from "@/lib/push/send";
 import { redirect } from "next/navigation";
 import { getViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -55,6 +57,7 @@ export async function saveWork(_: ActionState, fd: FormData): Promise<ActionStat
       if (featureError) return { error: dbError(featureError.message) } as ActionState;
     }
     bust(`/works/${v.slug}`);
+    after(dispatchPush);
     redirect(`/studio/works/${data.id}?saved=1`);
   })) as ActionState;
 }
@@ -92,6 +95,7 @@ export async function saveChapter(_: ActionState, fd: FormData): Promise<ActionS
     const { data, error } = await q;
     if (error) return { error: dbError(error.message) } as ActionState;
     bust(`/studio/works/${workId}`);
+    after(dispatchPush);
     redirect(`/studio/works/${workId}/chapters/${data.id}?saved=1`);
   })) as ActionState;
 }
@@ -112,7 +116,7 @@ export async function quickChapterStatus(id: string, status: "draft" | "publishe
     if (!UUID.test(id)) return { error: "طلب غير صالح" };
     const { error } = await supabase.from("chapters").update({ status, scheduled_at: null }).eq("id", id).select("id").single();
     if (error) return { error: dbError(error.message) };
-    bust("/studio/calendar"); return { ok: "تغيّرت حالة الفصل." };
+    bust("/studio/calendar"); after(dispatchPush); return { ok: "تغيّرت حالة الفصل." };
   })) as ActionState;
 }
 
@@ -130,7 +134,7 @@ export async function savePoem(_: ActionState, fd: FormData): Promise<ActionStat
       ? await supabase.from("poems").update(row).eq("id", id).select("id").single()
       : await supabase.from("poems").insert(row).select("id").single();
     if (error) return { error: dbError(error.message) } as ActionState;
-    bust(`/studio/works/${workId}`); return { ok: "حُفظت القصيدة." } as ActionState;
+    bust(`/studio/works/${workId}`); after(dispatchPush); return { ok: "حُفظت القصيدة." } as ActionState;
   })) as ActionState;
 }
 export async function deletePoem(workId: string, id: string): Promise<ActionState> {
@@ -357,15 +361,5 @@ export async function saveSettings(_: ActionState, fd: FormData): Promise<Action
     const { error } = await supabase.from("site_settings").update({ comments_require_moderation: fd.get("moderate") === "on", community_guidelines: opt(fd, "guidelines"), announcement: opt(fd, "announcement") }).eq("id", 1).select("id").single();
     if (error) return { error: dbError(error.message) } as ActionState;
     bust("/circle"); bust("/"); return { ok: "حُفظت الإعدادات." } as ActionState;
-  })) as ActionState;
-}
-
-export async function broadcast(_: ActionState, fd: FormData): Promise<ActionState> {
-  return (await guard(async () => {
-    const { supabase } = await admin();
-    const link = text(fd, "link").trim();
-    const { data, error } = await supabase.rpc("admin_broadcast", { p_title: text(fd, "title"), p_body: text(fd, "body"), p_link: link || null });
-    if (error) return { error: /invalid link/.test(error.message) ? "الرابط يجب أن يبدأ بـ /" : /invalid title/.test(error.message) ? "العنوان بين 3 و120 حرفًا" : dbError(error.message) } as ActionState;
-    return { ok: `أُرسل الإعلان إلى ${data} قارئ.` } as ActionState;
   })) as ActionState;
 }

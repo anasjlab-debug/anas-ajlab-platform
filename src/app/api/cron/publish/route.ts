@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/admin";
+import { dispatchPush } from "@/lib/push/send";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,12 @@ export async function GET(request: NextRequest) {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json({ error: "publisher is not configured" }, { status: 500 });
   }
-  const { data, error } = await createServiceClient().rpc("publish_due_chapters");
+  const db = createServiceClient();
+  const { data, error } = await db.rpc("publish_due_chapters");
   if (error) return NextResponse.json({ error: "publish failed" }, { status: 500 });
-  return NextResponse.json({ published: data });
+  // Also the fallback for scheduled announcements and queued push retries.
+  const { error: announceError } = await db.rpc("send_due_announcements");
+  if (announceError) console.error("scheduled announcements failed", announceError.message);
+  const push = await dispatchPush();
+  return NextResponse.json({ published: data, push });
 }

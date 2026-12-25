@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 export const metadata: Metadata = { title: "استوديو الكاتب", robots: { index: false, follow: false } };
 
 const LINKS = [
-  ["/studio", "لوحة التحكم"], ["/studio/works", "الأعمال والفصول"], ["/studio/calendar", "تقويم النشر"], ["/studio/moderation", "الإشراف"],
+  ["/studio", "لوحة التحكم"], ["/studio/works", "الأعمال والفصول"], ["/studio/calendar", "تقويم النشر"], ["/studio/moderation", "الإشراف"], ["/studio/notifications", "مركز الإشعارات"],
   ["/studio/quotes", "الاقتباسات"], ["/studio/media", "الوسائط"], ["/studio/readers", "القرّاء"], ["/studio/settings", "الكاتب والإعدادات"],
 ];
 

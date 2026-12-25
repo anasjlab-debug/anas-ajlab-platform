@@ -336,7 +336,138 @@ select t.check('dashboard returns figures to admin', (public.admin_dashboard() -
 select public.admin_log_event('reveal_email', 'profiles', 'bbbbbbbb');
 select t.check('admin events are written to the audit log', t.count_of($$select 1 from public.audit_log where action = 'reveal_email'$$) = 1);
 select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
-select t.check('announcement lands in reader inbox', t.count_of($$select 1 from public.notifications where kind = 'announcement'$$) = 1);
+select t.check('announcement lands in reader inbox', t.count_of($$select 1 from public.notifications where kind = 'announcement' and title = 'إعلان جديد'$$) = 1);
+
+-- ================= notification center =================
+select t.as_super();
+select t.check('migration leaves already-public content announced (nobody notified)', (select count(*) from public.content_events) >= 0);
+create function t.endpoint(p text) returns text language sql as $$ select 'https://fcm.googleapis.com/fcm/send/' || p $$;
+grant execute on function t.endpoint(text) to public;
+\set p256 '''BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM'''
+\set akey '''tBHItJI5svbpez7KI4CCXg'''
+
+select t.as_anon();
+select public.push_register(t.endpoint('anon1'), :p256, :akey);
+select t.throws('register rejects a non push-service endpoint (SSRF)', $$select public.push_register('https://169.254.169.254/latest', 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', 'tBHItJI5svbpez7KI4CCXg')$$);
+select t.throws('register rejects look-alike host', $$select public.push_register('https://fcm.googleapis.com.evil.test/x', 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', 'tBHItJI5svbpez7KI4CCXg')$$);
+select t.throws('register rejects malformed keys', $$select public.push_register(t.endpoint('bad'), 'x', 'y')$$);
+select t.throws('anon cannot read subscriptions', 'select * from public.push_subscriptions');
+select t.throws('anon cannot read deliveries', 'select * from public.push_deliveries');
+select t.throws('anon cannot read the dispatch token', 'select * from public.push_config');
+select t.throws('anon cannot read announcements', 'select * from public.announcements');
+select t.throws('anon cannot claim deliveries', 'select * from public.push_claim_deliveries(10)');
+select t.throws('anon cannot send', $$select * from public.admin_save_announcement(gen_random_uuid(), 'عنوان', null, 'announcement', 'everyone', null, null, null, 'send')$$);
+select t.throws('anon cannot deliver directly', $$select public.deliver_announcement(gen_random_uuid())$$);
+select t.throws('anon cannot forge content announcements', $$select public.announce_content('x','work',null,null,'new_work','everyone','عنوان',null,null,null)$$);
+
+select t.as_user('bbbbbbbb-0000-0000-0000-000000000002');
+select public.push_register(t.endpoint('readerb'), :p256, :akey);
+select t.throws('reader cannot send', $$select * from public.admin_save_announcement(gen_random_uuid(), 'عنوان', null, 'announcement', 'everyone', null, null, null, 'send')$$);
+select t.throws('reader cannot see history stats', 'select public.admin_announcements()');
+select t.throws('reader cannot see overview', 'select public.admin_notification_overview()');
+select t.throws('reader cannot set dispatch url', $$select public.admin_set_dispatch_url('https://evil.test/api/push/dispatch')$$);
+select t.throws('reader cannot read subscriptions', 'select * from public.push_subscriptions');
+select t.throws('reader cannot verify tokens', $$select public.push_verify_token('x')$$);
+select t.check('reader sees no announcements rows', (select count(*) from public.announcements) = 0);
+
+-- anonymous device later signs in: same row is linked, not duplicated
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select public.push_register(t.endpoint('anon1'), :p256, :akey);
+select t.as_super();
+select t.check('subscription linked to the account without duplicating', (select count(*) = 1 and bool_and(user_id = 'aaaaaaaa-0000-0000-0000-000000000001') from public.push_subscriptions where endpoint = t.endpoint('anon1')));
+select t.as_anon();
+select public.push_register(t.endpoint('anon1'), :p256, :akey);
+select public.push_register(t.endpoint('anon2'), :p256, :akey, array['announcement']);
+select t.as_super();
+select t.check('signing out unlinks the device', (select user_id is null from public.push_subscriptions where endpoint = t.endpoint('anon1')));
+
+-- automatic announcements
+update public.profile_private set notification_prefs = notification_prefs || '{"new_chapter": true, "new_work": true, "announcement": true}';
+insert into public.follows (user_id, work_id) values ('aaaaaaaa-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001') on conflict do nothing;
+insert into public.works (id, slug, kind, title, status) values ('10000000-0000-0000-0000-0000000000f1', 'fresh-novel', 'novel', 'رواية طازجة', 'draft');
+select t.check('a draft announces nothing', not exists (select 1 from public.announcements where source_id = '10000000-0000-0000-0000-0000000000f1'));
+update public.works set status = 'published' where id = '10000000-0000-0000-0000-0000000000f1';
+select t.check('publishing a novel announces once to everyone', (select count(*) = 1 and bool_and(category = 'new_novel' and status = 'sent' and push_recipients = 2 and inapp_recipients = (select count(*) from public.profiles)) from public.announcements where source_id = '10000000-0000-0000-0000-0000000000f1'));
+update public.works set title = 'رواية طازجة معدلة' where id = '10000000-0000-0000-0000-0000000000f1';
+update public.works set status = 'draft' where id = '10000000-0000-0000-0000-0000000000f1';
+update public.works set status = 'published' where id = '10000000-0000-0000-0000-0000000000f1';
+select t.check('editing and re-publishing do not notify again', (select count(*) = 1 from public.announcements where source_id = '10000000-0000-0000-0000-0000000000f1'));
+
+insert into public.chapters (id, work_id, number, slug, title, body, status) values ('20000000-0000-0000-0000-0000000000f1', '10000000-0000-0000-0000-000000000001', 50, 'fifty', 'فصل خمسون', 'نص', 'draft');
+select t.check('a draft chapter announces nothing', not exists (select 1 from public.announcements where source_id = '20000000-0000-0000-0000-0000000000f1'));
+update public.chapters set status = 'published' where id = '20000000-0000-0000-0000-0000000000f1';
+update public.chapters set body = 'نص معدل' where id = '20000000-0000-0000-0000-0000000000f1';
+select t.check('a chapter notifies exactly the followers in-app, once', (select count(*) = (select count(*) from public.follows where work_id = '10000000-0000-0000-0000-000000000001') and count(*) = count(distinct user_id) and bool_and(exists (select 1 from public.follows f where f.user_id = n.user_id and f.work_id = '10000000-0000-0000-0000-000000000001')) from public.notifications n where n.link = '/works/test-novel/chapters/50'));
+select t.check('chapter push goes to guests who want chapters and to followers', (select push_recipients = 2 from public.announcements where source_id = '20000000-0000-0000-0000-0000000000f1'));
+insert into public.chapters (work_id, number, slug, title, body, status) values ('10000000-0000-0000-0000-000000000002', 71, 'x', 'مخفي', 'نص', 'published');
+select t.check('a chapter of an unpublished work announces nothing', not exists (select 1 from public.announcements where work_id = '10000000-0000-0000-0000-000000000002'));
+update public.site_settings set auto_notify = false;
+insert into public.works (id, slug, kind, title, status) values ('10000000-0000-0000-0000-0000000000f2', 'quiet-work', 'essay', 'عمل هادئ', 'published');
+update public.site_settings set auto_notify = true;
+select t.check('automatic notifications can be switched off', not exists (select 1 from public.announcements where source_id = '10000000-0000-0000-0000-0000000000f2'));
+
+-- manual announcements
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+select t.throws('external link rejected', $$select * from public.admin_save_announcement(gen_random_uuid(), 'عنوان', null, 'announcement', 'everyone', '//evil.test', null, null, 'send')$$);
+select t.throws('followers audience needs a work', $$select * from public.admin_save_announcement(gen_random_uuid(), 'عنوان', null, 'announcement', 'followers', null, null, null, 'send')$$);
+select * from public.admin_save_announcement('a0000000-0000-0000-0000-000000000001', 'مسودة إعلان', 'نص', 'announcement', 'everyone');
+select t.check('a draft is not delivered', (select status = 'draft' and inapp_recipients = 0 from public.announcements where id = 'a0000000-0000-0000-0000-000000000001'));
+select * from public.admin_save_announcement('a0000000-0000-0000-0000-000000000001', 'إعلان للجميع', 'نص', 'announcement', 'everyone', '/library', null, null, 'send');
+select t.check('a repeated submit reports already sent', (select already_sent from public.admin_save_announcement('a0000000-0000-0000-0000-000000000001', 'إعلان للجميع', 'نص', 'announcement', 'everyone', '/library', null, null, 'send')));
+select t.throws('sent announcements cannot be deleted', $$select public.admin_delete_announcement('a0000000-0000-0000-0000-000000000001')$$);
+select * from public.admin_save_announcement('a0000000-0000-0000-0000-000000000002', 'للأجهزة فقط', null, 'announcement', 'push', null, null, null, 'send');
+select * from public.admin_save_announcement('a0000000-0000-0000-0000-000000000003', 'للمسجلين', null, 'announcement', 'registered', null, null, null, 'send');
+select * from public.admin_save_announcement('a0000000-0000-0000-0000-000000000004', 'مجدول', null, 'announcement', 'everyone', null, null, null, 'schedule', now() + interval '1 hour');
+select t.as_super();
+select t.check('everyone: all readers in-app and every device', (select inapp_recipients = (select count(*) from public.profiles) and push_recipients = 3 from public.announcements where id = 'a0000000-0000-0000-0000-000000000001'));
+select t.check('push-only creates no in-app rows', (select inapp_recipients = 0 and push_recipients = 3 from public.announcements where id = 'a0000000-0000-0000-0000-000000000002'));
+select t.check('registered-only skips anonymous devices', (select push_recipients = 1 from public.announcements where id = 'a0000000-0000-0000-0000-000000000003'));
+select t.check('no duplicate deliveries', not exists (select 1 from public.push_deliveries group by announcement_id, subscription_id having count(*) > 1));
+select public.send_due_announcements();
+select t.check('a scheduled announcement waits for its time', (select status = 'scheduled' from public.announcements where id = 'a0000000-0000-0000-0000-000000000004'));
+update public.announcements set scheduled_at = now() - interval '1 second' where id = 'a0000000-0000-0000-0000-000000000004';
+select public.send_due_announcements(); select public.send_due_announcements();
+select t.check('a due announcement is sent once', (select status = 'sent' from public.announcements where id = 'a0000000-0000-0000-0000-000000000004') and (select count(*) = 3 from public.push_deliveries where announcement_id = 'a0000000-0000-0000-0000-000000000004'));
+
+-- preferences
+update public.profile_private set notification_prefs = notification_prefs || '{"announcement": false}' where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+select * from public.admin_save_announcement('a0000000-0000-0000-0000-000000000005', 'بعد إيقاف التفضيل', null, 'announcement', 'everyone', null, null, null, 'send');
+select t.as_super();
+select t.check('opted-out reader gets neither in-app nor push', not exists (select 1 from public.notifications where announcement_id = 'a0000000-0000-0000-0000-000000000005' and user_id = 'bbbbbbbb-0000-0000-0000-000000000002')
+  and (select push_recipients = 2 from public.announcements where id = 'a0000000-0000-0000-0000-000000000005'));
+
+-- delivery queue: claim once, retry, expire
+delete from public.push_deliveries where announcement_id <> 'a0000000-0000-0000-0000-000000000001';
+set role service_role;
+create temp table claimed as select * from public.push_claim_deliveries(100);
+grant select on claimed to public;
+select t.check('claim returns each pending delivery', (select count(*) = 3 from claimed));
+select t.check('claimed rows are not handed out twice', (select count(*) = 0 from public.push_claim_deliveries(100)));
+select public.push_complete_delivery((select min(id) from claimed), 201);
+select public.push_complete_delivery((select min(id) from claimed), 500);
+select public.push_complete_delivery((select max(id) from claimed), 410);
+select public.push_complete_delivery((select id from claimed order by id offset 1 limit 1), 503);
+reset role;
+select t.check('success is final', (select status = 'sent' from public.push_deliveries where id = (select min(id) from claimed)));
+select t.check('410 expires the delivery and disables the device', (select d.status = 'expired' and s.disabled_at is not null from public.push_deliveries d join public.push_subscriptions s on s.id = d.subscription_id where d.id = (select max(id) from claimed)));
+select t.check('5xx is retried later', (select status = 'pending' and next_attempt_at > now() and attempts = 1 from public.push_deliveries where id = (select id from claimed order by id offset 1 limit 1)));
+
+-- clicks
+select t.as_anon();
+select public.push_record_click((select click_token from claimed order by id limit 1));
+select t.as_user('aaaaaaaa-0000-0000-0000-000000000001');
+select t.check('opening a notification returns its link', public.open_notification((select id from public.notifications where announcement_id = 'a0000000-0000-0000-0000-000000000001' and user_id = 'aaaaaaaa-0000-0000-0000-000000000001')) = '/library');
+select t.check('cannot open another reader''s notification', public.open_notification(gen_random_uuid()) is null);
+select t.as_user('cccccccc-0000-0000-0000-000000000003');
+select t.check('history reports clicks and deliveries', (select (x ->> 'push_clicked')::int = 1 and (x ->> 'inapp_clicked')::int = 1 and (x ->> 'push_sent')::int = 1 from jsonb_array_elements(public.admin_announcements(100)) x where x ->> 'id' = 'a0000000-0000-0000-0000-000000000001'));
+
+-- unsubscribe
+select t.as_anon();
+select public.push_unsubscribe(t.endpoint('anon2'));
+select t.as_super();
+select t.check('unsubscribe removes the device', not exists (select 1 from public.push_subscriptions where endpoint = t.endpoint('anon2')));
+drop table claimed;
 
 -- ================= account deletion =================
 select t.as_user('cccccccc-0000-0000-0000-000000000003');

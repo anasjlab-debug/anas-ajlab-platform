@@ -1,3 +1,5 @@
+import { PushSettings } from "@/components/PushSettings";
+import { vapidConfig } from "@/lib/push/send";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
@@ -47,7 +49,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         /></section>
 
       <section><h2 className="font-title text-2xl mb-3">الإشعارات</h2>
-        <PrefsForm prefs={prefs} /></section>
+        <PrefsForm prefs={prefs} />
+        <p className="text-xs text-muted my-3">تسري هذه التفضيلات على الإشعارات الداخلية وعلى تنبيهات أجهزتك المشتركة.</p>
+        <PushSettings publicKey={vapidConfig()?.publicKey ?? null} /></section>
 
       <section><h2 className="font-title text-2xl mb-3">أوسمتي</h2>
         {!badges?.length ? <EmptyState title="لا أوسمة بعد">تُمنح الأوسمة بهدوء وأنت تقرأ وتشارك.</EmptyState> : (

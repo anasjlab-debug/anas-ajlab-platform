@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
+import { getViewer } from "@/lib/auth";
+import { PushSync } from "@/components/PushSync";
 import { SITE } from "@/lib/site";
 
 export async function Footer() {
@@ -12,6 +14,7 @@ export async function Footer() {
     contact = data?.contact_email ?? null;
     socials = (data?.socials as Record<string, string>) ?? {};
   }
+  const viewer = await getViewer();
   const links = Object.entries(socials).filter(([, v]) => typeof v === "string" && v.startsWith("https://"));
   return (
     <footer className="site-footer border-t border-line mt-24 no-print">
@@ -26,6 +29,7 @@ export async function Footer() {
             <li><Link href="/library" className="hover:text-gold">المكتبة</Link></li>
             <li><Link href="/circle" className="hover:text-gold">حلقة القرّاء</Link></li>
             <li><Link href="/author" className="hover:text-gold">عن الكاتب</Link></li>
+            <li><Link href="/alerts" className="hover:text-gold">تنبيهات الإصدارات</Link></li>
             <li><Link href="/privacy" className="hover:text-gold">الخصوصية</Link></li>
           </ul>
         </div>
@@ -38,6 +42,7 @@ export async function Footer() {
           </ul>
         </div>
       </div>
+      <PushSync viewerId={viewer?.id ?? null} />
     </footer>
   );
 }
