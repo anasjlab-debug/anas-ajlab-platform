@@ -130,3 +130,11 @@ Behaviour: automatic alerts fire on the first publication of a work, chapter or 
 collection per day). Lore entries and quotes are never announced automatically (spoiler risk). Sends older
 than 24 hours are dropped. Delivery is at-least-once after a crash; devices collapse repeats by tag.
 "Delivered" means accepted by the push service, not seen by the reader.
+
+## Installable app (PWA)
+
+No environment variables or database changes are needed. After a release:
+
+- `/sw.js` caches only build files, icons and `/offline.html`. Bump `VERSION` in it when `offline.html` or the icon changes.
+- Verify on a real Android phone (Chrome → Install app) and iPhone (Safari → Share → Add to Home Screen).
+- iOS startup images live in `public/splash/`; their sizes are listed in `src/lib/pwa.ts`.

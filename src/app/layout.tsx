@@ -12,6 +12,8 @@ import { SITE, siteUrl } from "@/lib/site";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { RegisterSW } from "@/components/RegisterSW";
+import { PwaStatus } from "@/components/InstallApp";
+import { STARTUP_IMAGES } from "@/lib/pwa";
 
 // Every page depends on the reader's session (header, notifications, comments): never prerender at build time.
 export const dynamic = "force-dynamic";
@@ -25,9 +27,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
   manifest: "/manifest.webmanifest",
   alternates: { canonical: "/" },
+  appleWebApp: { capable: true, title: "أنس أجلاب", statusBarStyle: "black", startupImage: STARTUP_IMAGES },
+  // Older iOS only shows the startup images with the prefixed tag.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
-export const viewport: Viewport = { themeColor: "#080b12", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#080b12", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -38,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main id="main" className="flex-1">{children}</main>
         <Footer />
         <RegisterSW />
+        <PwaStatus />
       </body>
     </html>
   );

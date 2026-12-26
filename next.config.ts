@@ -34,7 +34,11 @@ const nextConfig: NextConfig = {
   // the quotation-card route reads bundled Arabic fonts at runtime
   outputFileTracingIncludes: { "/api/quote-card": ["./assets/fonts/**/*"] },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Browsers must always revalidate the service worker so fixes reach installed apps.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, max-age=0, must-revalidate" }] },
+    ];
   },
   images: {
     remotePatterns: storageRemotePatterns,

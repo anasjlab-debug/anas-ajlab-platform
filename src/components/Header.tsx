@@ -39,7 +39,7 @@ export async function Header() {
           {NAV.map((n) => (<Link key={n.href} href={n.href} className="hover:text-gold transition-colors">{n.label}</Link>))}
         </nav>
         <div className="flex items-center gap-2">
-          <Link href="/library" className="btn btn-ghost btn-sm" aria-label="بحث في المكتبة"><Search size={16} aria-hidden /></Link>
+          <Link href="/library" className="btn btn-ghost btn-sm header-in-bottom-nav" aria-label="بحث في المكتبة"><Search size={16} aria-hidden /></Link>
           {viewer ? (
             <>
               <Link href="/notifications" className="btn btn-ghost btn-sm relative" aria-label={`الإشعارات${unread ? ` (${unread} غير مقروء)` : ""}`}>
@@ -47,7 +47,7 @@ export async function Header() {
                 {unread > 0 && <span className="absolute -top-1 -start-1 bg-gold text-black text-[10px] rounded-full min-w-4 h-4 grid place-items-center px-1">{unread > 9 ? "9+" : unread}</span>}
               </Link>
               {viewer.isAdmin && <Link href="/studio" className="btn btn-sm">الاستوديو</Link>}
-              <Link href="/account" className="btn btn-ghost btn-sm">{viewer.profile?.display_name ?? "حسابي"}</Link>
+              <Link href="/account" className="btn btn-ghost btn-sm header-in-bottom-nav">{viewer.profile?.display_name ?? "حسابي"}</Link>
               <form action={logoutAction}><button className="btn btn-ghost btn-sm" type="submit">خروج</button></form>
             </>
           ) : (

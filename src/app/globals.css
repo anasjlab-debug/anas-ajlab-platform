@@ -468,7 +468,21 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--gold); }
   .panel:hover { border-color: #c5a46d42; box-shadow: 0 20px 52px #00000026; }
   .work-card:hover .work-card-cover { border-color: #c5a46d75; }
 }
+.install-banner, .offline-strip {
+  position: fixed;
+  z-index: 50;
+  inset-inline: max(.75rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  border: 1px solid #c5a46d55;
+  background: #080d19fa;
+  box-shadow: 0 18px 48px #000a;
+}
+.install-banner { bottom: calc(.75rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .75rem; padding: .75rem; max-width: 30rem; margin-inline: auto; }
+.install-banner img { border-radius: 12px; flex: none; }
+.offline-strip { bottom: calc(.75rem + env(safe-area-inset-bottom)); text-align: center; padding: .5rem .75rem; max-width: 30rem; margin-inline: auto; color: var(--gold); font-size: .85rem; }
+.site-header { padding-top: env(safe-area-inset-top); padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+
 @media (max-width: 767px) {
+  .install-banner, .offline-strip { bottom: calc(5rem + env(safe-area-inset-bottom)); }
   body { padding-bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
   .mobile-bottom-nav { display: grid; }
   .container-x, .narrow-x { width: min(100% - 1.25rem, 1200px); }
@@ -489,6 +503,8 @@ input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--gold); }
   .studio-nav { position: sticky; top: 7rem; z-index: 20; }
   .reader-toolbar { top: 7rem; }
   .site-header > div { gap: .5rem; }
+  /* Library and account are one tap away in the bottom bar; the room is needed on narrow phones. */
+  .site-header .header-in-bottom-nav { display: none; }
   .site-header .btn-sm { padding-inline: .55rem; font-size: .78rem; }
 }
 @media (min-width: 768px) {

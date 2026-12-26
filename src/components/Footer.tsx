@@ -30,6 +30,7 @@ export async function Footer() {
             <li><Link href="/circle" className="hover:text-gold">حلقة القرّاء</Link></li>
             <li><Link href="/author" className="hover:text-gold">عن الكاتب</Link></li>
             <li><Link href="/alerts" className="hover:text-gold">تنبيهات الإصدارات</Link></li>
+            <li><Link href="/install" className="hover:text-gold">تثبيت التطبيق</Link></li>
             <li><Link href="/privacy" className="hover:text-gold">الخصوصية</Link></li>
           </ul>
         </div>
