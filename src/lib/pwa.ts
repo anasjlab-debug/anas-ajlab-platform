@@ -10,11 +10,20 @@ export const STARTUP_IMAGES = SCREENS.map(([w, h, r]) => ({
 }));
 
 export type Platform = "ios" | "android" | "other";
+export type Guide = "inapp" | "ios-safari" | "ios-other" | "android" | "desktop";
 
 export function detectPlatform(userAgent: string, touchPoints = 0): Platform {
   // iPadOS presents itself as a Mac; the touch screen gives it away.
   if (/iphone|ipad|ipod/i.test(userAgent) || (/macintosh/i.test(userAgent) && touchPoints > 1)) return "ios";
   return /android/i.test(userAgent) ? "android" : "other";
+}
+
+/** Which written steps apply to this browser. In-app browsers usually cannot install at all. */
+export function guideFor(userAgent: string, touchPoints = 0): Guide {
+  if (/FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly|; wv\)/i.test(userAgent)) return "inapp";
+  const platform = detectPlatform(userAgent, touchPoints);
+  if (platform !== "ios") return platform === "other" ? "desktop" : platform;
+  return /CriOS|FxiOS|EdgiOS|OPiOS/i.test(userAgent) ? "ios-other" : "ios-safari";
 }
 
 export const DISMISS_DAYS = 14;

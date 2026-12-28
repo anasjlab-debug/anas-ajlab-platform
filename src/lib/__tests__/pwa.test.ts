@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import manifest from "@/app/manifest";
-import { detectPlatform, dismissedRecently, STARTUP_IMAGES } from "@/lib/pwa";
+import { detectPlatform, dismissedRecently, guideFor, STARTUP_IMAGES } from "@/lib/pwa";
 
 const png = (path: string) => { const b = readFileSync(path); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 
@@ -38,6 +38,13 @@ describe("install helpers", () => {
     expect(detectPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X)", 5)).toBe("ios");
     expect(detectPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X)")).toBe("other");
     expect(detectPlatform("Mozilla/5.0 (Linux; Android 15)")).toBe("android");
+  });
+  it("picks the steps that fit the browser", () => {
+    expect(guideFor("Mozilla/5.0 (iPhone) Version/18.0 Safari/604.1")).toBe("ios-safari");
+    expect(guideFor("Mozilla/5.0 (iPhone) CriOS/130.0")).toBe("ios-other");
+    expect(guideFor("Mozilla/5.0 (Linux; Android 15) Chrome/130")).toBe("android");
+    expect(guideFor("Mozilla/5.0 (Windows NT 10.0) Chrome/130")).toBe("desktop");
+    expect(guideFor("Mozilla/5.0 (iPhone) Instagram 300")).toBe("inapp");
   });
   it("stays quiet for two weeks after dismissal", () => {
     const now = 1_800_000_000_000;
